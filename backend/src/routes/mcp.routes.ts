@@ -234,14 +234,20 @@ function createMcpServer(companyId: string, role: McpRole) {
 mcpRouter.post('/', async (req, res) => {
   const authorization = req.headers.authorization;
   if (!authorization?.startsWith('Bearer ')) {
+    const origin = process.env.PUBLIC_API_URL?.replace(/\/$/, '') ||
+      `${(req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim()}://${(req.get('x-forwarded-host') || req.get('host') || '').split(',')[0].trim()}`;
+    res.set('WWW-Authenticate', `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`);
     res.status(401).json({ error: 'Missing or invalid Authorization header' });
     return;
   }
 
   const token = authorization.slice(7);
   let userId: string;
+  let oauthCompanyId: string | undefined;
   try {
-    userId = verifyToken(token).userId;
+    const payload = verifyToken(token) as any;
+    userId = payload.userId;
+    if (payload.purpose === 'mcp_oauth') oauthCompanyId = payload.companyId;
   } catch (error) {
     res.status(401).json({ error: 'Invalid or expired token' });
     return;
@@ -255,9 +261,14 @@ mcpRouter.post('/', async (req, res) => {
     return;
   }
 
-  const companyId = req.header('X-Company-Id');
+  const headerCompanyId = req.header('X-Company-Id');
+  const companyId = oauthCompanyId || headerCompanyId;
+  if (oauthCompanyId && headerCompanyId && oauthCompanyId !== headerCompanyId) {
+    res.status(403).json({ error: 'X-Company-Id does not match the OAuth grant' });
+    return;
+  }
   if (!companyId) {
-    res.status(400).json({ error: 'X-Company-Id header is required' });
+    res.status(400).json({ error: 'X-Company-Id header is required for app JWT tokens' });
     return;
   }
   const membership = await db.prepare(

@@ -21,6 +21,7 @@ import { certificatesRouter } from './routes/certificates.routes.js';
 import { quotationsRouter } from './routes/quotations.routes.js';
 import { monthlyBillsRouter } from './routes/monthlyBills.routes.js';
 import { mcpRouter } from './routes/mcp.routes.js';
+import { oauthRouter } from './routes/oauth.routes.js';
 import { INDIAN_STATES, GST_RATE_SLABS, UNITS, PAYMENT_MODES } from './services/gst.constants.js';
 
 await runMigrations();
@@ -29,6 +30,9 @@ const app = express();
 app.set('trust proxy', true); // honour X-Forwarded-Proto/Host from Render/nginx
 app.use(cors());
 app.use(express.json({ limit: '5mb' }));
+app.use(express.urlencoded({ extended: false }));
+
+app.use(oauthRouter);
 
 // Swagger UI — serve the spec with a server URL derived from the request host
 // so "Try it out" targets the deployed origin, not localhost.
