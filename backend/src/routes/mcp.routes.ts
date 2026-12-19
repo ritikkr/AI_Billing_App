@@ -1,0 +1,285 @@
+import { Router } from 'express';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { z } from 'zod/v4';
+import { db } from '../db/connection.js';
+import { newId } from '../utils/id.js';
+import { verifyToken } from '../utils/jwt.js';
+import { validateGSTIN, computeLineTax, aggregateTotals } from '../services/gst.service.js';
+import { nextDocumentNumber } from '../services/numbering.service.js';
+
+export const mcpRouter = Router();
+
+function jsonResult(value: unknown) {
+  return { content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] };
+}
+
+type McpRole = 'admin' | 'accountant' | 'viewer';
+
+function assertWriteRole(role: McpRole) {
+  if (role === 'viewer') throw new Error('This action requires admin or accountant role');
+}
+
+function createMcpServer(companyId: string, role: McpRole) {
+  const server = new McpServer({ name: 'billing-app-mcp', version: '1.0.0' });
+
+  server.registerTool('list_customers', {
+    description: 'List customers for the configured company',
+    inputSchema: { search: z.string().optional().describe('Name, GSTIN, email, or group search') },
+  }, async ({ search }) => {
+    const term = search ? `%${search}%` : '%';
+    const rows = await db.prepare(
+      `SELECT * FROM customers WHERE company_id = ? AND (name LIKE ? OR gstin LIKE ? OR email LIKE ? OR customer_group LIKE ?) ORDER BY name`
+    ).all(companyId, term, term, term, term);
+    return jsonResult(rows);
+  });
+
+  server.registerTool('create_customer', {
+    description: 'Create a customer for the configured company',
+    inputSchema: {
+      name: z.string().min(1),
+      group: z.string().optional(),
+      gstin: z.string().optional(),
+      pan: z.string().optional(),
+      email: z.string().email().optional().or(z.literal('')),
+      phone: z.string().optional(),
+      billingAddress: z.string().optional(),
+      shippingAddress: z.string().optional(),
+      creditLimit: z.number().optional(),
+      notes: z.string().optional(),
+    },
+  }, async (body) => {
+    assertWriteRole(role);
+    if (body.gstin) {
+      const validation = validateGSTIN(body.gstin);
+      if (!validation.valid) throw new Error(`Invalid GSTIN: ${validation.reason}`);
+    }
+    const id = newId();
+    await db.prepare(
+      `INSERT INTO customers (
+        id, company_id, name, customer_group, gstin, pan, email, phone,
+        billing_address, shipping_address, credit_limit, opening_balance,
+        receivable_balance, payable_balance, notes
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).run(
+      id, companyId, body.name, body.group || null, body.gstin || null, body.pan || null,
+      body.email || null, body.phone || null, body.billingAddress || null,
+      body.shippingAddress || null, body.creditLimit || 0, 0, 0, 0, body.notes || null
+    );
+    return jsonResult(await db.prepare(`SELECT * FROM customers WHERE id = ?`).get(id));
+  });
+
+  server.registerTool('list_items', {
+    description: 'List items for the configured company',
+    inputSchema: { search: z.string().optional().describe('Item name or HSN/SAC search') },
+  }, async ({ search }) => {
+    const term = search ? `%${search}%` : '%';
+    const rows = await db.prepare(
+      `SELECT * FROM items WHERE company_id = ? AND (name LIKE ? OR hsn_sac_code LIKE ?) ORDER BY name`
+    ).all(companyId, term, term);
+    return jsonResult(rows);
+  });
+
+  server.registerTool('create_item', {
+    description: 'Create an item or service for the configured company',
+    inputSchema: {
+      name: z.string().min(1),
+      description: z.string().optional(),
+      hsnSacCode: z.string().optional(),
+      itemType: z.enum(['goods', 'service']).optional(),
+      unit: z.string().optional(),
+      salePrice: z.number().min(0),
+      purchasePrice: z.number().min(0).optional(),
+      gstRate: z.number().min(0).max(100),
+      stockQty: z.number().optional(),
+      trackInventory: z.boolean().optional(),
+    },
+  }, async (body) => {
+    assertWriteRole(role);
+    const id = newId();
+    await db.prepare(
+      `INSERT INTO items (
+        id, company_id, name, description, hsn_sac_code, item_type, unit,
+        sale_price, purchase_price, gst_rate, stock_qty, track_inventory
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).run(
+      id, companyId, body.name, body.description || null, body.hsnSacCode || null,
+      body.itemType || 'goods', body.unit || 'NOS', body.salePrice, body.purchasePrice ?? null,
+      body.gstRate, body.stockQty ?? null, body.trackInventory ? 1 : 0
+    );
+    return jsonResult(await db.prepare(`SELECT * FROM items WHERE id = ?`).get(id));
+  });
+
+  server.registerTool('list_invoices', {
+    description: 'List invoices for the configured company',
+    inputSchema: {
+      status: z.enum(['draft', 'sent', 'partially_paid', 'paid', 'overdue', 'cancelled']).optional(),
+      customerId: z.string().optional(),
+    },
+  }, async ({ status, customerId }) => {
+    const clauses = ['i.company_id = ?'];
+    const params: unknown[] = [companyId];
+    if (status) { clauses.push('i.status = ?'); params.push(status); }
+    if (customerId) { clauses.push('i.customer_id = ?'); params.push(customerId); }
+    const rows = await db.prepare(
+      `SELECT i.*, c.name AS customer_name FROM invoices i
+       JOIN customers c ON c.id = i.customer_id
+       WHERE ${clauses.join(' AND ')}
+       ORDER BY i.invoice_date DESC, i.created_at DESC`
+    ).all(...params);
+    return jsonResult(rows);
+  });
+
+  server.registerTool('create_invoice', {
+    description: 'Create a draft or sent invoice for the configured company',
+    inputSchema: {
+      customerId: z.string().min(1),
+      invoiceDate: z.string().min(1),
+      dueDate: z.string().optional(),
+      placeOfSupplyStateCode: z.string().length(2).optional(),
+      reverseCharge: z.boolean().optional(),
+      status: z.enum(['draft', 'sent']).optional(),
+      notes: z.string().optional(),
+      terms: z.string().optional(),
+      lineItems: z.array(z.object({
+        itemId: z.string().optional(),
+        description: z.string().min(1),
+        hsnSacCode: z.string().optional(),
+        qty: z.number().positive(),
+        unit: z.string().optional(),
+        rate: z.number().min(0),
+        discountPercent: z.number().min(0).max(100).optional(),
+        gstRate: z.number().min(0).max(100),
+      })).min(1),
+    },
+  }, async (body) => {
+    assertWriteRole(role);
+    const company = await db.prepare(`SELECT * FROM companies WHERE id = ?`).get(companyId);
+    if (!company) throw new Error('Configured MCP company not found');
+    const customer = await db.prepare(
+      `SELECT * FROM customers WHERE id = ? AND company_id = ?`
+    ).get(body.customerId, companyId);
+    if (!customer) throw new Error('Customer not found');
+
+    const placeOfSupply = body.placeOfSupplyStateCode || company.state_code;
+    const isInterstate = placeOfSupply !== company.state_code;
+    const taxedLines = body.lineItems.map((line) => computeLineTax({
+      qty: line.qty,
+      rate: line.rate,
+      discountPercent: line.discountPercent,
+      gstRate: line.gstRate,
+    }, isInterstate));
+    const totals = aggregateTotals(
+      body.lineItems.map((line) => ({
+        qty: line.qty,
+        rate: line.rate,
+        discountPercent: line.discountPercent,
+        gstRate: line.gstRate,
+      })),
+      taxedLines
+    );
+
+    const invoiceId = await db.transaction(async (tx) => {
+      const id = newId();
+      const invoiceDate = new Date(body.invoiceDate);
+      if (Number.isNaN(invoiceDate.getTime())) throw new Error('Invalid invoiceDate');
+      const invoiceNumber = await nextDocumentNumber(companyId, 'invoice', invoiceDate, tx);
+      const fyRows = await tx.prepare(
+        `SELECT financial_year_start_month FROM companies WHERE id = ?`
+      ).get(companyId) as any;
+      const { financialYearLabel } = await import('../services/gst.service.js');
+      const financialYear = financialYearLabel(invoiceDate, fyRows.financial_year_start_month || 4);
+
+      await tx.prepare(
+        `INSERT INTO invoices (
+          id, company_id, invoice_number, financial_year, invoice_date, due_date, customer_id,
+          place_of_supply_state_code, is_interstate, subtotal, total_discount, taxable_value,
+          total_cgst, total_sgst, total_igst, round_off, grand_total, amount_paid, status,
+          notes, terms, reverse_charge
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?)`
+      ).run(
+        id, companyId, invoiceNumber, financialYear, body.invoiceDate, body.dueDate || null,
+        body.customerId, placeOfSupply, isInterstate ? 1 : 0, totals.subtotal,
+        totals.totalDiscount, totals.taxableValue, totals.totalCgst, totals.totalSgst,
+        totals.totalIgst, totals.roundOff, totals.grandTotal, body.status || 'draft',
+        body.notes || null, body.terms || null, body.reverseCharge ? 1 : 0
+      );
+
+      for (const [index, line] of body.lineItems.entries()) {
+        const taxed = taxedLines[index];
+        await tx.prepare(
+          `INSERT INTO invoice_items (
+            id, invoice_id, item_id, description, hsn_sac_code, qty, unit, rate, discount_percent,
+            taxable_value, gst_rate, cgst_amount, sgst_amount, igst_amount, line_total, sort_order
+          ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+        ).run(
+          newId(), id, line.itemId || null, line.description, line.hsnSacCode || null,
+          line.qty, line.unit || 'NOS', line.rate, line.discountPercent || 0,
+          taxed.taxableValue, line.gstRate, taxed.cgstAmount, taxed.sgstAmount,
+          taxed.igstAmount, taxed.lineTotal, index
+        );
+      }
+      return id;
+    });
+
+    return jsonResult({
+      id: invoiceId,
+      ...(await db.prepare(`SELECT * FROM invoices WHERE id = ?`).get(invoiceId)),
+    });
+  });
+
+  return server;
+}
+
+mcpRouter.post('/', async (req, res) => {
+  const authorization = req.headers.authorization;
+  if (!authorization?.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Missing or invalid Authorization header' });
+    return;
+  }
+
+  const token = authorization.slice(7);
+  let userId: string;
+  try {
+    userId = verifyToken(token).userId;
+  } catch (error) {
+    res.status(401).json({ error: 'Invalid or expired token' });
+    return;
+  }
+
+  const user = await db.prepare(`SELECT id, is_active FROM users WHERE id = ?`).get(userId) as
+    | { id: string; is_active: number }
+    | undefined;
+  if (!user || !user.is_active) {
+    res.status(401).json({ error: 'User not found or inactive' });
+    return;
+  }
+
+  const companyId = req.header('X-Company-Id');
+  if (!companyId) {
+    res.status(400).json({ error: 'X-Company-Id header is required' });
+    return;
+  }
+  const membership = await db.prepare(
+    `SELECT role FROM user_company_roles WHERE user_id = ? AND company_id = ?`
+  ).get(userId, companyId) as { role: McpRole } | undefined;
+  if (!membership) {
+    res.status(403).json({ error: 'You do not have access to this company' });
+    return;
+  }
+
+  const server = createMcpServer(companyId, membership.role);
+  try {
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    await server.connect(transport);
+    await transport.handleRequest(req, res, req.body);
+    res.on('close', () => {
+      void transport.close();
+      void server.close();
+    });
+  } catch (error) {
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'MCP request failed' });
+    }
+  }
+});

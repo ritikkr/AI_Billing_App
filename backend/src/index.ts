@@ -20,6 +20,7 @@ import { certificateTemplatesRouter } from './routes/certificateTemplates.routes
 import { certificatesRouter } from './routes/certificates.routes.js';
 import { quotationsRouter } from './routes/quotations.routes.js';
 import { monthlyBillsRouter } from './routes/monthlyBills.routes.js';
+import { mcpRouter } from './routes/mcp.routes.js';
 import { INDIAN_STATES, GST_RATE_SLABS, UNITS, PAYMENT_MODES } from './services/gst.constants.js';
 
 await runMigrations();
@@ -72,6 +73,7 @@ app.use('/api/companies/:companyId/certificate-templates', requireAuth, requireC
 app.use('/api/companies/:companyId/certificates', requireAuth, requireCompany, certificatesRouter);
 app.use('/api/companies/:companyId/quotations', requireAuth, requireCompany, quotationsRouter);
 app.use('/api/companies/:companyId/monthly-bills', requireAuth, requireCompany, monthlyBillsRouter);
+app.use('/mcp', mcpRouter);
 
 app.use((req, res) => {
   res.status(404).json({ error: 'Not found' });

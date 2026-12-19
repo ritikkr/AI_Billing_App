@@ -35,6 +35,7 @@ export default function Profile() {
   const { user, memberships } = useAuth();
   const { notify } = useToast();
   const [copied, setCopied] = useState(false);
+  const [copiedCompanyId, setCopiedCompanyId] = useState<string | null>(null);
 
   const token = useMemo(() => localStorage.getItem('token') || '', []);
   const expiry = useMemo(() => decodeJwtExpiry(token), [token]);
@@ -47,6 +48,17 @@ export default function Profile() {
       setTimeout(() => setCopied(false), 2000);
     } catch {
       notify('Could not copy token — copy it manually from the field below', 'error');
+    }
+  }
+
+  async function copyCompanyId(companyId: string) {
+    try {
+      await navigator.clipboard.writeText(companyId);
+      setCopiedCompanyId(companyId);
+      notify('Company UUID copied to clipboard');
+      setTimeout(() => setCopiedCompanyId(null), 2000);
+    } catch {
+      notify('Could not copy Company UUID', 'error');
     }
   }
 
@@ -80,9 +92,25 @@ export default function Profile() {
               <p className="text-sm text-slate-500">You are not part of any company yet.</p>
             ) : (
               memberships.map((m) => (
-                <div key={m.companyId} className="flex items-center justify-between gap-2">
-                  <span className="truncate text-sm font-medium text-slate-900">{m.companyName}</span>
-                  <Badge>{m.role}</Badge>
+                <div key={m.companyId} className="space-y-2 rounded-lg border border-slate-100 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-sm font-medium text-slate-900">{m.companyName}</span>
+                    <Badge>{m.role}</Badge>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <code className="min-w-0 flex-1 truncate rounded bg-slate-100 px-2 py-1 text-xs text-slate-600" title={m.companyId}>
+                      {m.companyId}
+                    </code>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => copyCompanyId(m.companyId)}
+                      aria-label={`Copy Company UUID for ${m.companyName}`}
+                    >
+                      {copiedCompanyId === m.companyId ? 'Copied' : 'Copy UUID'}
+                    </Button>
+                  </div>
                 </div>
               ))
             )}
