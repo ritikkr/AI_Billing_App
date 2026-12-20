@@ -63,6 +63,8 @@ export function LetterheadsTab() {
   const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [startMode, setStartMode] = useState<'fresh' | 'estimate' | 'certificate'>('fresh');
+  const [designMode, setDesignMode] = useState<'company-header' | 'background'>('company-header');
   const dragRef = useRef<{ id: string; offsetX: number; offsetY: number } | null>(null);
   const autoPrefillRef = useRef(false);
 
@@ -163,16 +165,90 @@ export function LetterheadsTab() {
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       const data = String(reader.result);
       const type = file.type === 'application/pdf' ? 'pdf' : file.type.startsWith('image/') ? 'image' : null;
       if (!type) {
         notify('Choose a PDF or image file', 'error');
         return;
       }
+      if (type === 'pdf') {
+        try {
+          const pdf = await PDFDocument.load(dataUriBytes(data));
+          const page = pdf.getPage(template.backgroundPage);
+          const { width, height } = page.getSize();
+          setTemplate((v) => ({ ...v, backgroundType: type, backgroundData: data, backgroundName: file.name, pageWidth: width, pageHeight: height }));
+          notify(`PDF attached (${Math.round(width)} × ${Math.round(height)} pt)`);
+          return;
+        } catch {
+          notify('Could not read PDF page dimensions', 'error');
+        }
+      }
       setTemplate((v) => ({ ...v, backgroundType: type, backgroundData: data, backgroundName: file.name }));
     };
     reader.readAsDataURL(file);
+  }
+
+  async function applyEstimateStyle() {
+    if (!companyId) return;
+    try {
+      const company = await getCompany(companyId);
+      const address = [company.addressLine1, company.addressLine2, [company.city, company.state, company.pincode].filter(Boolean).join(', ')].filter(Boolean).join(', ');
+      const today = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date());
+      const elements: LetterheadElement[] = [
+        { id: crypto.randomUUID(), kind: 'text', text: company.name, x: 210, y: 24, width: 360, fontSize: 25, color: '#243c64', bold: true, align: 'right' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'PEST CONTROL', x: 410, y: 53, width: 160, fontSize: 14, color: '#243c64', bold: true, align: 'right' },
+        { id: crypto.randomUUID(), kind: 'text', text: [company.phone, company.phone ? '' : company.email].filter(Boolean).join(' / '), x: 410, y: 72, width: 160, fontSize: 9, color: '#475569', align: 'right' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Deals in: All Type of Pest Control like-', x: 330, y: 92, width: 240, fontSize: 9, color: '#475569', align: 'right' },
+        { id: crypto.randomUUID(), kind: 'text', text: address || 'Company address', x: 330, y: 108, width: 240, fontSize: 9, color: '#475569', align: 'right' },
+        { id: crypto.randomUUID(), kind: 'text', text: `License No: ${company.licenseNo || '__________'}${company.isoNumber ? `  |  ISO: ${company.isoNumber}` : ''}`, x: 75, y: 145, width: 495, fontSize: 10, color: '#243c64', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: `Dated: ${today}`, x: 430, y: 145, width: 140, fontSize: 10, color: '#243c64', bold: true, align: 'right' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Estimate', x: 75, y: 205, width: 220, fontSize: 18, color: '#243c64', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Estimate For:', x: 75, y: 255, width: 495, fontSize: 11, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Charges (Monthly): __________', x: 75, y: 330, width: 230, fontSize: 11, color: '#475569', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: 'GST: GST extra as applicable', x: 330, y: 330, width: 240, fontSize: 11, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `Service Address: ${address || '________________'}`, x: 75, y: 395, width: 495, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Bank Details:', x: 75, y: 470, width: 220, fontSize: 16, color: '#243c64', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: `Bank Name: ${company.bankName || '________'}`, x: 75, y: 510, width: 240, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `Account Holder: ${company.name}`, x: 330, y: 510, width: 240, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `Account No: ${company.bankAccountNo || '________'}`, x: 75, y: 535, width: 240, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `IFSC Code: ${company.bankIfsc || '________'}`, x: 330, y: 535, width: 240, fontSize: 10, color: '#475569' },
+      ];
+      setTemplate((v) => ({ ...v, elements: [...v.elements, ...elements] }));
+      setSelectedElementId(null);
+      notify('Estimate-style layout applied');
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Could not apply estimate layout', 'error');
+    }
+  }
+
+  async function applyCertificateStyle() {
+    if (!companyId) return;
+    try {
+      const company = await getCompany(companyId);
+      const today = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date());
+      const elements: LetterheadElement[] = [
+        { id: crypto.randomUUID(), kind: 'text', text: company.name, x: 95, y: 55, width: 405, fontSize: 24, color: '#243c64', bold: true, align: 'center' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Certificate', x: 95, y: 180, width: 405, fontSize: 28, color: '#111827', bold: true, align: 'center' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'This is to certify that', x: 95, y: 245, width: 405, fontSize: 12, color: '#475569', align: 'center' },
+        { id: crypto.randomUUID(), kind: 'text', text: '________________________________', x: 95, y: 285, width: 405, fontSize: 16, color: '#111827', bold: true, align: 'center' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'has completed the treatment/service described herein.', x: 95, y: 335, width: 405, fontSize: 12, color: '#475569', align: 'center' },
+        { id: crypto.randomUUID(), kind: 'text', text: `Date: ${today}`, x: 95, y: 610, width: 160, fontSize: 11, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Authorized Signatory', x: 345, y: 610, width: 155, fontSize: 11, color: '#475569', align: 'right' },
+      ];
+      setTemplate((v) => ({ ...v, elements: [...v.elements, ...elements] }));
+      setSelectedElementId(null);
+      notify('Certificate-style layout applied');
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Could not apply certificate layout', 'error');
+    }
+  }
+
+  async function applyStartingTemplate(mode: 'fresh' | 'estimate' | 'certificate') {
+    setTemplate((v) => ({ ...v, elements: [] }));
+    await prefillCompanyHeader();
+    if (mode === 'estimate') await applyEstimateStyle();
+    else if (mode === 'certificate') await applyCertificateStyle();
   }
 
   function addText() {
@@ -311,13 +387,30 @@ export function LetterheadsTab() {
         <CardHeader title="Letterhead editor" action={
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={addText}>Add text</Button>
-            <Button size="sm" variant="outline" onClick={() => void prefillCompanyHeader()}>Prefill company header</Button>
             <Button size="sm" variant="outline" onClick={() => void download(true)} loading={exporting}>Preview</Button>
             <Button size="sm" variant="outline" onClick={() => void download(false)} loading={exporting}>Download</Button>
             <Button size="sm" onClick={save} loading={saving}>Save</Button>
           </div>
         } />
         <CardBody>
+          <div className="mb-3 grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 md:grid-cols-3">
+            <label className="text-xs font-medium">Start with
+              <Select value={startMode} onChange={(e) => setStartMode(e.target.value as typeof startMode)}>
+                <option value="fresh">Fresh letterhead</option>
+                <option value="estimate">Estimate template</option>
+                <option value="certificate">Certificate template</option>
+              </Select>
+            </label>
+            <label className="text-xs font-medium">Design
+              <Select value={designMode} onChange={(e) => setDesignMode(e.target.value as typeof designMode)}>
+                <option value="company-header">Company header design</option>
+                <option value="background">Uploaded PDF/image background</option>
+              </Select>
+            </label>
+            <div className="flex items-end">
+              <Button size="sm" onClick={() => void applyStartingTemplate(startMode)}>Apply starting point</Button>
+            </div>
+          </div>
           <div className="mb-3 grid gap-2 md:grid-cols-2">
             <Input value={template.name} onChange={(e) => setTemplate((v) => ({ ...v, name: e.target.value }))} placeholder="Template name" />
             <div className="flex gap-2">

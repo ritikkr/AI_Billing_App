@@ -17,6 +17,8 @@ export interface Company {
   name: string;
   gstin: string | null;
   pan: string | null;
+  licenseNo: string | null;
+  isoNumber: string | null;
   addressLine1: string | null;
   addressLine2: string | null;
   city: string | null;

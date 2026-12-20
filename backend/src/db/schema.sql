@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS companies (
   name TEXT NOT NULL,
   gstin TEXT,
   pan TEXT,
+  license_no TEXT,
+  iso_number TEXT,
   address_line1 TEXT,
   address_line2 TEXT,
   city TEXT,

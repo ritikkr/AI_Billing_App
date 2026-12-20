@@ -11,6 +11,8 @@ export interface CompanyFormValues {
   name: string;
   gstin: string;
   pan: string;
+  licenseNo: string;
+  isoNumber: string;
   addressLine1: string;
   addressLine2: string;
   city: string;
@@ -30,6 +32,8 @@ function toFormValues(company?: Company | null): CompanyFormValues {
     name: company?.name || '',
     gstin: company?.gstin || '',
     pan: company?.pan || '',
+    licenseNo: company?.licenseNo || '',
+    isoNumber: company?.isoNumber || '',
     addressLine1: company?.addressLine1 || '',
     addressLine2: company?.addressLine2 || '',
     city: company?.city || '',
@@ -104,6 +108,8 @@ export function CompanyForm({
             placeholder="27AAPFU0939F1ZV"
           />
           <Input label="PAN" value={values.pan} onChange={(e) => update('pan', e.target.value.toUpperCase())} maxLength={10} />
+          <Input label="License No." value={values.licenseNo} onChange={(e) => update('licenseNo', e.target.value)} />
+          <Input label="ISO / Certification No." value={values.isoNumber} onChange={(e) => update('isoNumber', e.target.value)} />
         </div>
       </section>
 
@@ -195,6 +201,8 @@ function buildPayload(values: CompanyFormValues, states: { code: string; name: s
     name: values.name,
     gstin: values.gstin || null,
     pan: values.pan || null,
+    licenseNo: values.licenseNo || null,
+    isoNumber: values.isoNumber || null,
     addressLine1: values.addressLine1 || null,
     addressLine2: values.addressLine2 || null,
     city: values.city || null,

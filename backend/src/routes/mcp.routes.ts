@@ -280,6 +280,8 @@ function createMcpServer(companyId: string, role: McpRole) {
       pageWidth: z.number().positive().optional(),
       pageHeight: z.number().positive().optional(),
       backgroundPage: z.number().int().min(0).optional(),
+      template: z.enum(['fresh', 'estimate', 'certificate']).optional(),
+      design: z.enum(['company-header', 'background']).optional(),
       elements: z.array(z.object({
         id: z.string().optional(),
         kind: z.enum(['text', 'image']).optional(),
@@ -308,7 +310,7 @@ function createMcpServer(companyId: string, role: McpRole) {
       month: 'short',
       year: 'numeric',
     }).format(new Date());
-    const headerElements = [
+    const headerElements: any[] = [
       { id: crypto.randomUUID(), kind: 'text', text: company?.name || 'Company', x: 150, y: 28, width: 395, fontSize: 28, color: '#dc2626', bold: true, align: 'center', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: 'Deals in : All Type of Pest Control', x: 150, y: 68, width: 395, fontSize: 11, color: '#1d4ed8', bold: true, align: 'center', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: address || 'Company address', x: 150, y: 88, width: 395, fontSize: 9, color: '#111827', align: 'center', page: 0 },
@@ -317,26 +319,36 @@ function createMcpServer(companyId: string, role: McpRole) {
       { id: crypto.randomUUID(), kind: 'text', text: `Dated ${today} __________________`, x: 355, y: 135, width: 205, fontSize: 10, color: '#111827', bold: true, align: 'right', page: 0 },
     ];
     if (company?.logo_url) {
-      headerElements.unshift({
-        id: crypto.randomUUID(),
-        kind: 'image',
-        src: company.logo_url,
-        x: 55,
-        y: 25,
-        width: 80,
-        height: 80,
-        page: 0,
-      } as any);
+      headerElements.unshift({ id: crypto.randomUUID(), kind: 'image', src: company.logo_url, x: 55, y: 25, width: 80, height: 80, page: 0 } as any);
     }
+    const templateElements: any[] = input.template === 'estimate' ? [
+      { id: crypto.randomUUID(), kind: 'text', text: `License No: ${company?.license_no || '__________'}${company?.iso_number ? `  |  ISO: ${company.iso_number}` : ''}`, x: 75, y: 145, width: 495, fontSize: 10, color: '#243c64', bold: true, page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Dated: ${today}`, x: 430, y: 145, width: 140, fontSize: 10, color: '#243c64', bold: true, align: 'right', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'Estimate', x: 75, y: 205, width: 220, fontSize: 18, color: '#243c64', bold: true, page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'Estimate For:', x: 75, y: 255, width: 495, fontSize: 11, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'Charges (Monthly): __________', x: 75, y: 330, width: 230, fontSize: 11, color: '#475569', bold: true, page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'GST: GST extra as applicable', x: 330, y: 330, width: 240, fontSize: 11, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Service Address: ${address || '________________'}`, x: 75, y: 395, width: 495, fontSize: 10, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'Bank Details:', x: 75, y: 470, width: 220, fontSize: 16, color: '#243c64', bold: true, page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Bank Name: ${company?.bank_name || '________'}`, x: 75, y: 510, width: 240, fontSize: 10, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Account Holder: ${company?.name || ''}`, x: 330, y: 510, width: 240, fontSize: 10, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Account No: ${company?.bank_account_no || '________'}`, x: 75, y: 535, width: 240, fontSize: 10, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `IFSC Code: ${company?.bank_ifsc || '________'}`, x: 330, y: 535, width: 240, fontSize: 10, color: '#475569', page: 0 },
+    ] : input.template === 'certificate' ? [
+      { id: crypto.randomUUID(), kind: 'text', text: 'Certificate', x: 95, y: 180, width: 405, fontSize: 28, color: '#111827', bold: true, align: 'center', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'This is to certify that', x: 95, y: 245, width: 405, fontSize: 12, color: '#475569', align: 'center', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: '________________________________', x: 95, y: 285, width: 405, fontSize: 16, color: '#111827', bold: true, align: 'center', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'has completed the treatment/service described herein.', x: 95, y: 335, width: 405, fontSize: 12, color: '#475569', align: 'center', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Date: ${today}`, x: 95, y: 610, width: 160, fontSize: 11, color: '#475569', page: 0 },
+    ] : [];
     const suppliedElements = (input.elements || []).map((element) => ({
       ...element,
       id: element.id || crypto.randomUUID(),
-      y: element.y + 150,
       align: element.align || 'left',
       bold: element.bold || false,
       page: element.page || 0,
     }));
-    const elements = [...headerElements, ...suppliedElements];
+    const elements = [...headerElements, ...templateElements, ...suppliedElements];
     const token = crypto.randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
     await db.prepare(

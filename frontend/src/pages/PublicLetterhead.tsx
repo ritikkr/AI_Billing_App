@@ -178,7 +178,7 @@ export default function PublicLetterhead() {
               >
                 {element.kind === 'image' && element.src
                 ? <img src={element.src} alt="" className="h-full w-full object-contain" />
-                : element.text}
+                : (element.text || '')}
               </div>
             ))}
           </div>

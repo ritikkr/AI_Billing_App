@@ -22,6 +22,8 @@ const companySchema = z.object({
   name: z.string().min(1),
   gstin: z.string().optional().nullable(),
   pan: z.string().optional().nullable(),
+  licenseNo: z.string().optional().nullable(),
+  isoNumber: z.string().optional().nullable(),
   addressLine1: z.string().optional().nullable(),
   addressLine2: z.string().optional().nullable(),
   city: z.string().optional().nullable(),
@@ -67,6 +69,8 @@ function rowToCompany(row: any) {
     name: row.name,
     gstin: row.gstin,
     pan: row.pan,
+    licenseNo: row.license_no,
+    isoNumber: row.iso_number,
     addressLine1: row.address_line1,
     addressLine2: row.address_line2,
     city: row.city,
@@ -146,16 +150,18 @@ companiesRouter.post(
     const id = newId();
     await db.prepare(
       `INSERT INTO companies (
-        id, name, gstin, pan, address_line1, address_line2, city, state, state_code, pincode,
+        id, name, gstin, pan, license_no, iso_number, address_line1, address_line2, city, state, state_code, pincode,
         phone, email, bank_name, bank_account_no, bank_ifsc, bank_branch,
         invoice_prefix, credit_note_prefix, debit_note_prefix, quotation_prefix, certificate_prefix, financial_year_start_month,
         logo_url, signature_url, payment_qr_url, terms_and_conditions, created_by
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
     ).run(
       id,
       body.name,
       body.gstin || null,
       body.pan || null,
+      body.licenseNo || null,
+      body.isoNumber || null,
       body.addressLine1 || null,
       body.addressLine2 || null,
       body.city || null,
@@ -216,6 +222,8 @@ companiesRouter.patch(
       name: body.name ?? current.name,
       gstin: body.gstin ?? current.gstin,
       pan: body.pan ?? current.pan,
+      license_no: body.licenseNo ?? current.license_no,
+      iso_number: body.isoNumber ?? current.iso_number,
       address_line1: body.addressLine1 ?? current.address_line1,
       address_line2: body.addressLine2 ?? current.address_line2,
       city: body.city ?? current.city,
@@ -241,12 +249,12 @@ companiesRouter.patch(
     };
 
     await db.prepare(
-      `UPDATE companies SET name=?, gstin=?, pan=?, address_line1=?, address_line2=?, city=?, state=?, state_code=?,
+      `UPDATE companies SET name=?, gstin=?, pan=?, license_no=?, iso_number=?, address_line1=?, address_line2=?, city=?, state=?, state_code=?,
        pincode=?, phone=?, email=?, bank_name=?, bank_account_no=?, bank_ifsc=?, bank_branch=?,
        invoice_prefix=?, credit_note_prefix=?, debit_note_prefix=?, quotation_prefix=?, certificate_prefix=?, financial_year_start_month=?,
       logo_url=?, signature_url=?, payment_qr_url=?, terms_and_conditions=?, updated_at=datetime('now') WHERE id=?`
     ).run(
-      merged.name, merged.gstin, merged.pan, merged.address_line1, merged.address_line2, merged.city,
+      merged.name, merged.gstin, merged.pan, merged.license_no, merged.iso_number, merged.address_line1, merged.address_line2, merged.city,
       merged.state, merged.state_code, merged.pincode, merged.phone, merged.email, merged.bank_name,
       merged.bank_account_no, merged.bank_ifsc, merged.bank_branch, merged.invoice_prefix,
       merged.credit_note_prefix, merged.debit_note_prefix, merged.quotation_prefix, merged.certificate_prefix, merged.financial_year_start_month,

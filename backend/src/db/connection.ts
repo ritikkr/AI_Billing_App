@@ -141,6 +141,12 @@ export async function runMigrations(): Promise<void> {
   if (!companyExisting.has('payment_qr_url')) {
     await db.prepare(`ALTER TABLE companies ADD COLUMN payment_qr_url TEXT`).run();
   }
+  if (!companyExisting.has('license_no')) {
+    await db.prepare(`ALTER TABLE companies ADD COLUMN license_no TEXT`).run();
+  }
+  if (!companyExisting.has('iso_number')) {
+    await db.prepare(`ALTER TABLE companies ADD COLUMN iso_number TEXT`).run();
+  }
 
   // Rebuild company_preferences when it predates the 'vyapar' design option.
   const pref = (await db
