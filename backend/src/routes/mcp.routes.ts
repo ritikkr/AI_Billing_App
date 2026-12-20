@@ -297,13 +297,46 @@ function createMcpServer(companyId: string, role: McpRole) {
       })).optional(),
     },
   }, async (input) => {
-    const elements = (input.elements || []).map((element) => ({
+    const company = await db.prepare(`SELECT * FROM companies WHERE id = ?`).get(companyId) as any;
+    const address = [
+      company?.address_line1,
+      company?.address_line2,
+      [company?.city, company?.state, company?.pincode].filter(Boolean).join(', '),
+    ].filter(Boolean).join(', ');
+    const today = new Intl.DateTimeFormat('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    }).format(new Date());
+    const headerElements = [
+      { id: crypto.randomUUID(), kind: 'text', text: company?.name || 'Company', x: 150, y: 28, width: 395, fontSize: 28, color: '#dc2626', bold: true, align: 'center', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'Deals in : All Type of Pest Control', x: 150, y: 68, width: 395, fontSize: 11, color: '#1d4ed8', bold: true, align: 'center', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: address || 'Company address', x: 150, y: 88, width: 395, fontSize: 9, color: '#111827', align: 'center', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: [company?.phone, company?.email].filter(Boolean).join('  |  '), x: 150, y: 105, width: 395, fontSize: 9, color: '#1d4ed8', align: 'center', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'Ref. No. __________________', x: 35, y: 135, width: 220, fontSize: 10, color: '#111827', bold: true, page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Dated ${today} __________________`, x: 355, y: 135, width: 205, fontSize: 10, color: '#111827', bold: true, align: 'right', page: 0 },
+    ];
+    if (company?.logo_url) {
+      headerElements.unshift({
+        id: crypto.randomUUID(),
+        kind: 'image',
+        src: company.logo_url,
+        x: 55,
+        y: 25,
+        width: 80,
+        height: 80,
+        page: 0,
+      } as any);
+    }
+    const suppliedElements = (input.elements || []).map((element) => ({
       ...element,
       id: element.id || crypto.randomUUID(),
+      y: element.y + 150,
       align: element.align || 'left',
       bold: element.bold || false,
       page: element.page || 0,
     }));
+    const elements = [...headerElements, ...suppliedElements];
     const token = crypto.randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
     await db.prepare(

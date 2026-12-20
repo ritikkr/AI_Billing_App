@@ -64,13 +64,21 @@ export function LetterheadsTab() {
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
   const dragRef = useRef<{ id: string; offsetX: number; offsetY: number } | null>(null);
+  const autoPrefillRef = useRef(false);
 
   async function refresh() {
     if (!companyId) return;
     setTemplates(await listLetterheads(companyId));
   }
 
-  useEffect(() => { void refresh(); }, [companyId]);
+  useEffect(() => {
+    void refresh();
+    if (companyId && !autoPrefillRef.current) {
+      autoPrefillRef.current = true;
+      setTemplate(blankTemplate());
+      void prefillCompanyHeader();
+    }
+  }, [companyId]);
 
   function load(item: LetterheadTemplate) {
     setTemplate(item);
@@ -82,6 +90,7 @@ export function LetterheadsTab() {
     setTemplate(blankTemplate());
     setTemplateId(null);
     setSelectedElementId(null);
+    void prefillCompanyHeader();
   }
 
   async function prefillCompanyHeader() {
