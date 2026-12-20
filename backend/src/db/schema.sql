@@ -99,6 +99,42 @@ CREATE TABLE IF NOT EXISTS customers (
 
 CREATE INDEX IF NOT EXISTS idx_customers_company ON customers(company_id);
 
+CREATE TABLE IF NOT EXISTS letterhead_templates (
+  id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  background_type TEXT NOT NULL DEFAULT 'blank' CHECK (background_type IN ('blank', 'pdf', 'image')),
+  background_data TEXT,
+  background_name TEXT,
+  page_width REAL NOT NULL DEFAULT 595,
+  page_height REAL NOT NULL DEFAULT 842,
+  background_page INTEGER NOT NULL DEFAULT 0,
+  elements TEXT NOT NULL DEFAULT '[]',
+  created_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_letterhead_templates_company ON letterhead_templates(company_id);
+
+CREATE TABLE IF NOT EXISTS letterhead_drafts (
+  id TEXT PRIMARY KEY,
+  token TEXT NOT NULL UNIQUE,
+  company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  background_type TEXT NOT NULL DEFAULT 'blank',
+  background_data TEXT,
+  background_name TEXT,
+  page_width REAL NOT NULL DEFAULT 595,
+  page_height REAL NOT NULL DEFAULT 842,
+  background_page INTEGER NOT NULL DEFAULT 0,
+  elements TEXT NOT NULL DEFAULT '[]',
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_letterhead_drafts_token ON letterhead_drafts(token);
+
 CREATE TABLE IF NOT EXISTS items (
   id TEXT PRIMARY KEY,
   company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,

@@ -26,6 +26,7 @@ import Reports from './pages/reports/Reports';
 import CompanySettings from './pages/settings/CompanySettings';
 import Profile from './pages/Profile';
 import ServeDocument from './pages/serve/ServeDocument';
+import PublicLetterhead from './pages/PublicLetterhead';
 
 export default function App() {
   return (
@@ -33,6 +34,7 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/letterheads/:token" element={<PublicLetterhead />} />
 
       <Route element={<ProtectedRoute />}>
         <Route path="/companies/new" element={<CreateCompany />} />

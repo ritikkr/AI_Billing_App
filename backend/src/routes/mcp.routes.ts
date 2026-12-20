@@ -8,6 +8,7 @@ import { verifyToken } from '../utils/jwt.js';
 import { validateGSTIN, computeLineTax, aggregateTotals } from '../services/gst.service.js';
 import { nextDocumentNumber } from '../services/numbering.service.js';
 import PDFDocument from 'pdfkit';
+import crypto from 'node:crypto';
 
 export const mcpRouter = Router();
 
@@ -264,6 +265,66 @@ function createMcpServer(companyId: string, role: McpRole) {
           name: `${invoice.invoice_number}.pdf`,
           mimeType: 'text/html',
           description: 'Billing App page using the configured invoice PDF design',
+        },
+      ],
+    };
+  });
+
+  server.registerTool('open_letterhead_editor', {
+    description: 'Create a short-lived public letterhead draft and return a link to the Billing App editor',
+    inputSchema: {
+      name: z.string().min(1).optional(),
+      backgroundType: z.enum(['blank', 'pdf', 'image']).optional(),
+      backgroundData: z.string().optional(),
+      backgroundName: z.string().optional(),
+      pageWidth: z.number().positive().optional(),
+      pageHeight: z.number().positive().optional(),
+      backgroundPage: z.number().int().min(0).optional(),
+      elements: z.array(z.object({
+        id: z.string().optional(),
+        text: z.string(),
+        x: z.number(),
+        y: z.number(),
+        width: z.number().positive(),
+        fontSize: z.number().positive().max(72),
+        color: z.string(),
+        bold: z.boolean().optional(),
+        align: z.enum(['left', 'center', 'right']).optional(),
+        page: z.number().int().min(0).optional(),
+      })).optional(),
+    },
+  }, async (input) => {
+    const elements = (input.elements || []).map((element) => ({
+      ...element,
+      id: element.id || crypto.randomUUID(),
+      align: element.align || 'left',
+      bold: element.bold || false,
+      page: element.page || 0,
+    }));
+    const token = crypto.randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    await db.prepare(
+      `INSERT INTO letterhead_drafts (
+        id, token, company_id, name, background_type, background_data, background_name,
+        page_width, page_height, background_page, elements, expires_at
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).run(
+      crypto.randomUUID(), token, companyId, input.name || 'Letterhead',
+      input.backgroundType || 'blank', input.backgroundData || null, input.backgroundName || null,
+      input.pageWidth || 595, input.pageHeight || 842, input.backgroundPage || 0,
+      JSON.stringify(elements), expiresAt
+    );
+    const frontendUrl = (process.env.FRONTEND_URL || 'https://billgst-app.pages.dev').replace(/\/$/, '');
+    const url = `${frontendUrl}/letterheads/${encodeURIComponent(token)}`;
+    return {
+      content: [
+        { type: 'text', text: `Open the shared Letterhead editor: ${url}` },
+        {
+          type: 'resource_link',
+          uri: url,
+          name: `${input.name || 'Letterhead'}.pdf`,
+          mimeType: 'text/html',
+          description: 'Public, editable letterhead draft',
         },
       ],
     };

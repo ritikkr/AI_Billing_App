@@ -22,6 +22,8 @@ import { quotationsRouter } from './routes/quotations.routes.js';
 import { monthlyBillsRouter } from './routes/monthlyBills.routes.js';
 import { mcpRouter } from './routes/mcp.routes.js';
 import { oauthRouter } from './routes/oauth.routes.js';
+import { letterheadsRouter } from './routes/letterheads.routes.js';
+import { publicLetterheadsRouter } from './routes/publicLetterheads.routes.js';
 import { INDIAN_STATES, GST_RATE_SLABS, UNITS, PAYMENT_MODES } from './services/gst.constants.js';
 
 await runMigrations();
@@ -29,11 +31,12 @@ await runMigrations();
 const app = express();
 app.set('trust proxy', true); // honour X-Forwarded-Proto/Host from Render/nginx
 app.use(cors());
-app.use(express.json({ limit: '5mb' }));
+app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: false }));
 
 app.use(oauthRouter);
 app.use('/oauth', oauthRouter);
+app.use('/api/public/letterheads', publicLetterheadsRouter);
 
 // Swagger UI — serve the spec with a server URL derived from the request host
 // so "Try it out" targets the deployed origin, not localhost.
@@ -78,6 +81,7 @@ app.use('/api/companies/:companyId/certificate-templates', requireAuth, requireC
 app.use('/api/companies/:companyId/certificates', requireAuth, requireCompany, certificatesRouter);
 app.use('/api/companies/:companyId/quotations', requireAuth, requireCompany, quotationsRouter);
 app.use('/api/companies/:companyId/monthly-bills', requireAuth, requireCompany, monthlyBillsRouter);
+app.use('/api/companies/:companyId/letterheads', requireAuth, requireCompany, letterheadsRouter);
 app.use('/mcp', mcpRouter);
 
 app.use((req, res) => {

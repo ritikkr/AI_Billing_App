@@ -96,6 +96,22 @@ export async function runMigrations(): Promise<void> {
   await client.batch(statements.map((sql) => ({ sql })));
   // Foreign keys are on by default in Turso; enforce them too in local-file mode.
   await client.execute('PRAGMA foreign_keys = ON');
+  await client.execute(`CREATE TABLE IF NOT EXISTS letterhead_drafts (
+    id TEXT PRIMARY KEY,
+    token TEXT NOT NULL UNIQUE,
+    company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    background_type TEXT NOT NULL DEFAULT 'blank',
+    background_data TEXT,
+    background_name TEXT,
+    page_width REAL NOT NULL DEFAULT 595,
+    page_height REAL NOT NULL DEFAULT 842,
+    background_page INTEGER NOT NULL DEFAULT 0,
+    elements TEXT NOT NULL DEFAULT '[]',
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`);
+  await client.execute(`CREATE INDEX IF NOT EXISTS idx_letterhead_drafts_token ON letterhead_drafts(token)`);
 
   // Add email_verified column to users for existing databases (existing accounts are trusted).
   const userCols = (await db.prepare(`PRAGMA table_info(users)`).all()) as Array<{ name: string }>;
