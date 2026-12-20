@@ -33,6 +33,7 @@ app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: false }));
 
 app.use(oauthRouter);
+app.use('/oauth', oauthRouter);
 
 // Swagger UI — serve the spec with a server URL derived from the request host
 // so "Try it out" targets the deployed origin, not localhost.
