@@ -101,7 +101,7 @@ function assertWriteRole(role: McpRole) {
   if (role === 'viewer') throw new Error('This action requires admin or accountant role');
 }
 
-function createMcpServer(companyId: string, role: McpRole) {
+function createMcpServer(companyId: string, role: McpRole, accessToken: string) {
   const server = new McpServer({ name: 'billing-app-mcp', version: '1.0.0' });
 
   server.registerTool('list_customers', {
@@ -231,6 +231,41 @@ function createMcpServer(companyId: string, role: McpRole) {
             mimeType: 'application/pdf',
             blob: pdf.toString('base64'),
           },
+        },
+      ],
+    };
+  });
+
+  server.registerTool('open_invoice_pdf', {
+    description: 'Return a link to the app invoice page, where the exact billing PDF design can be downloaded',
+    inputSchema: {
+      invoiceId: z.string().min(1).describe('Invoice UUID'),
+      design: z.enum(['classic', 'modern', 'minimal', 'vyapar']).optional(),
+    },
+  }, async ({ invoiceId, design }) => {
+    const invoice = await db.prepare(
+      `SELECT invoice_number FROM invoices WHERE id = ? AND company_id = ?`
+    ).get(invoiceId, companyId) as { invoice_number: string } | undefined;
+    if (!invoice) throw new Error('Invoice not found');
+
+    const frontendUrl = (process.env.FRONTEND_URL || 'https://billgst-app.pages.dev').replace(/\/$/, '');
+    const url = new URL(`${frontendUrl}/serve/invoice/${encodeURIComponent(invoiceId)}`);
+    url.searchParams.set('design', design || 'classic');
+    url.searchParams.set('mcp_token', accessToken);
+    url.searchParams.set('mcp_company', companyId);
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Open the Billing App invoice page for ${invoice.invoice_number}. Use Download PDF to save the exact billing design.`,
+        },
+        {
+          type: 'resource_link',
+          uri: url.toString(),
+          name: `${invoice.invoice_number}.pdf`,
+          mimeType: 'text/html',
+          description: 'Billing App page using the configured invoice PDF design',
         },
       ],
     };
@@ -385,7 +420,7 @@ mcpRouter.post('/', async (req, res) => {
     return;
   }
 
-  const server = createMcpServer(companyId, membership.role);
+  const server = createMcpServer(companyId, membership.role, token);
   try {
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     await server.connect(transport);
