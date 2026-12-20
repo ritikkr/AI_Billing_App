@@ -7,11 +7,92 @@ import { newId } from '../utils/id.js';
 import { verifyToken } from '../utils/jwt.js';
 import { validateGSTIN, computeLineTax, aggregateTotals } from '../services/gst.service.js';
 import { nextDocumentNumber } from '../services/numbering.service.js';
+import PDFDocument from 'pdfkit';
 
 export const mcpRouter = Router();
 
 function jsonResult(value: unknown) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] };
+}
+
+async function createInvoicePdf(invoiceId: string, companyId: string): Promise<Buffer> {
+  const invoice = await db.prepare(
+    `SELECT * FROM invoices WHERE id = ? AND company_id = ?`
+  ).get(invoiceId, companyId) as any;
+  if (!invoice) throw new Error('Invoice not found');
+
+  const company = await db.prepare(`SELECT * FROM companies WHERE id = ?`).get(companyId) as any;
+  const customer = await db.prepare(`SELECT * FROM customers WHERE id = ?`).get(invoice.customer_id) as any;
+  const lineItems = await db.prepare(
+    `SELECT * FROM invoice_items WHERE invoice_id = ? ORDER BY sort_order`
+  ).all(invoiceId) as any[];
+
+  return await new Promise<Buffer>((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', margin: 50 });
+    const chunks: Buffer[] = [];
+    doc.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    doc.fontSize(20).text(company?.name || 'Invoice', { align: 'right' });
+    doc.moveDown(0.5);
+    doc.fontSize(10).text([
+      company?.address_line1,
+      company?.address_line2,
+      [company?.city, company?.state, company?.pincode].filter(Boolean).join(', '),
+      company?.gstin ? `GSTIN: ${company.gstin}` : null,
+    ].filter(Boolean).join('\n'), { align: 'right' });
+
+    doc.moveDown();
+    doc.fontSize(18).text('TAX INVOICE');
+    doc.moveDown(0.5);
+    doc.fontSize(10)
+      .text(`Invoice No: ${invoice.invoice_number}`)
+      .text(`Invoice Date: ${invoice.invoice_date}`)
+      .text(`Due Date: ${invoice.due_date || '-'}`)
+      .text(`Status: ${invoice.status}`);
+
+    doc.moveDown();
+    doc.fontSize(12).text('Bill To');
+    doc.fontSize(10).text(customer?.name || '-');
+    if (customer?.billing_address) doc.text(customer.billing_address);
+    if (customer?.gstin) doc.text(`GSTIN: ${customer.gstin}`);
+
+    doc.moveDown();
+    const tableTop = doc.y;
+    doc.fontSize(9)
+      .text('Description', 50, tableTop, { width: 220 })
+      .text('Qty', 270, tableTop, { width: 35 })
+      .text('Rate', 305, tableTop, { width: 60 })
+      .text('GST', 365, tableTop, { width: 45 })
+      .text('Amount', 410, tableTop, { width: 135, align: 'right' });
+    doc.moveTo(50, tableTop + 16).lineTo(545, tableTop + 16).stroke();
+
+    let y = tableTop + 24;
+    for (const item of lineItems) {
+      doc.fontSize(9)
+        .text(item.description || '-', 50, y, { width: 220 })
+        .text(String(item.qty), 270, y, { width: 35 })
+        .text(Number(item.rate).toFixed(2), 305, y, { width: 60 })
+        .text(`${Number(item.gst_rate).toFixed(2)}%`, 365, y, { width: 45 })
+        .text(Number(item.line_total).toFixed(2), 410, y, { width: 135, align: 'right' });
+      y += 24;
+    }
+
+    doc.moveDown();
+    doc.moveTo(50, y + 8).lineTo(545, y + 8).stroke();
+    doc.fontSize(10)
+      .text(`Taxable Value: ${Number(invoice.taxable_value).toFixed(2)}`, 350, y + 18, { width: 195, align: 'right' })
+      .text(`CGST: ${Number(invoice.total_cgst).toFixed(2)}`, 350, y + 34, { width: 195, align: 'right' })
+      .text(`SGST: ${Number(invoice.total_sgst).toFixed(2)}`, 350, y + 50, { width: 195, align: 'right' })
+      .text(`IGST: ${Number(invoice.total_igst).toFixed(2)}`, 350, y + 66, { width: 195, align: 'right' })
+      .text(`Grand Total: ${Number(invoice.grand_total).toFixed(2)}`, 350, y + 86, { width: 195, align: 'right' });
+
+    if (invoice.notes) {
+      doc.moveDown(6).fontSize(9).text(`Notes: ${invoice.notes}`);
+    }
+    doc.end();
+  });
 }
 
 type McpRole = 'admin' | 'accountant' | 'viewer';
@@ -128,6 +209,31 @@ function createMcpServer(companyId: string, role: McpRole) {
        ORDER BY i.invoice_date DESC, i.created_at DESC`
     ).all(...params);
     return jsonResult(rows);
+  });
+
+  server.registerTool('get_invoice_pdf', {
+    description: 'Return an invoice as an embedded application/pdf MCP resource',
+    inputSchema: {
+      invoiceId: z.string().min(1).describe('Invoice UUID'),
+    },
+  }, async ({ invoiceId }) => {
+    const pdf = await createInvoicePdf(invoiceId, companyId);
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Invoice PDF generated (${pdf.length} bytes).`,
+        },
+        {
+          type: 'resource',
+          resource: {
+            uri: `billing://invoices/${invoiceId}.pdf`,
+            mimeType: 'application/pdf',
+            blob: pdf.toString('base64'),
+          },
+        },
+      ],
+    };
   });
 
   server.registerTool('create_invoice', {
