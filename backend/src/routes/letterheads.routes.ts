@@ -9,12 +9,15 @@ export const letterheadsRouter = Router({ mergeParams: true });
 
 const elementSchema = z.object({
   id: z.string(),
-  text: z.string(),
+  kind: z.enum(['text', 'image']).optional(),
+  text: z.string().optional().default(''),
+  src: z.string().optional(),
   x: z.number(),
   y: z.number(),
   width: z.number().positive(),
-  fontSize: z.number().positive().max(72),
-  color: z.string(),
+  height: z.number().positive().optional(),
+  fontSize: z.number().positive().max(72).optional(),
+  color: z.string().optional(),
   bold: z.boolean().optional(),
   align: z.enum(['left', 'center', 'right']).optional(),
   page: z.number().int().min(0).optional(),

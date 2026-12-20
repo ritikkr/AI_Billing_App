@@ -2,12 +2,15 @@ import { apiClient } from './client';
 
 export interface LetterheadElement {
   id: string;
-  text: string;
+  kind?: 'text' | 'image';
+  text?: string;
+  src?: string;
+  height?: number;
   x: number;
   y: number;
   width: number;
-  fontSize: number;
-  color: string;
+  fontSize?: number;
+  color?: string;
   bold?: boolean;
   align?: 'left' | 'center' | 'right';
   page?: number;

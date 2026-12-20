@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { useCompany } from '../../context/CompanyContext';
 import { useToast } from '../../context/ToastContext';
+import { getCompany } from '../../api/companies';
 import { Button } from '../../components/ui/Button';
 import { Input, Select } from '../../components/ui/Input';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
@@ -58,7 +59,8 @@ export function LetterheadsTab() {
   const { notify } = useToast();
   const [templates, setTemplates] = useState<LetterheadTemplate[]>([]);
   const [template, setTemplate] = useState<LetterheadTemplate>(blankTemplate());
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [templateId, setTemplateId] = useState<string | null>(null);
+  const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
   const dragRef = useRef<{ id: string; offsetX: number; offsetY: number } | null>(null);
@@ -72,12 +74,42 @@ export function LetterheadsTab() {
 
   function load(item: LetterheadTemplate) {
     setTemplate(item);
-    setSelectedId(item.id);
+    setTemplateId(item.id);
+    setSelectedElementId(null);
   }
 
   function newTemplate() {
     setTemplate(blankTemplate());
-    setSelectedId(null);
+    setTemplateId(null);
+    setSelectedElementId(null);
+  }
+
+  async function prefillCompanyHeader() {
+    if (!companyId) return;
+    try {
+      const company = await getCompany(companyId);
+      const address = [company.addressLine1, company.addressLine2, [company.city, company.state, company.pincode].filter(Boolean).join(', ')].filter(Boolean).join(', ');
+      const phone = [company.phone, company.email].filter(Boolean).join('  |  ');
+      const today = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date());
+      const elements: LetterheadElement[] = [
+        { id: crypto.randomUUID(), kind: 'text', text: company.name, x: 150, y: 30, width: 395, fontSize: 28, color: '#dc2626', bold: true, align: 'center' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Deals in : All Type of Pest Control', x: 150, y: 68, width: 395, fontSize: 11, color: '#1d4ed8', bold: true, align: 'center' },
+        { id: crypto.randomUUID(), kind: 'text', text: address || 'Company address', x: 150, y: 88, width: 395, fontSize: 9, color: '#111827', align: 'center' },
+        { id: crypto.randomUUID(), kind: 'text', text: phone, x: 150, y: 105, width: 395, fontSize: 9, color: '#1d4ed8', align: 'center' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Ref. No. __________________', x: 35, y: 135, width: 220, fontSize: 10, color: '#111827', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: `Dated ${today} __________________`, x: 355, y: 135, width: 205, fontSize: 10, color: '#111827', bold: true, align: 'right' },
+      ];
+      if (company.logoUrl) {
+        elements.unshift({
+          id: crypto.randomUUID(), kind: 'image', src: company.logoUrl, x: 55, y: 25, width: 80, height: 80,
+        });
+      }
+      setTemplate((v) => ({ ...v, name: v.name === 'Untitled letterhead' ? `${company.name} Letterhead` : v.name, elements }));
+      setSelectedElementId(null);
+      notify('Company header pre-filled');
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Could not load company header', 'error');
+    }
   }
 
   async function save() {
@@ -94,11 +126,11 @@ export function LetterheadsTab() {
         backgroundPage: template.backgroundPage,
         elements: template.elements,
       };
-      const saved = selectedId
-        ? await updateLetterhead(companyId, selectedId, input)
+      const saved = templateId
+        ? await updateLetterhead(companyId, templateId, input)
         : await createLetterhead(companyId, input);
       setTemplate(saved);
-      setSelectedId(saved.id);
+      setTemplateId(saved.id);
       await refresh();
       notify('Letterhead saved');
     } catch (e) {
@@ -109,8 +141,8 @@ export function LetterheadsTab() {
   }
 
   async function remove() {
-    if (!companyId || !selectedId) return;
-    await deleteLetterhead(companyId, selectedId);
+    if (!companyId || !templateId) return;
+    await deleteLetterhead(companyId, templateId);
     newTemplate();
     await refresh();
     notify('Letterhead deleted');
@@ -196,19 +228,36 @@ export function LetterheadsTab() {
         const { width: pageWidth, height: pageHeight } = page.getSize();
         const sx = pageWidth / PAGE_WIDTH;
         const sy = pageHeight / PAGE_HEIGHT;
+        if (element.kind === 'image' && element.src) {
+          try {
+            const bytes = dataUriBytes(element.src);
+            const image = element.src.includes('image/png') ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes);
+            page.drawImage(image, {
+              x: element.x * sx,
+              y: pageHeight - (element.y + (element.height || 80)) * sy,
+              width: element.width * sx,
+              height: (element.height || 80) * sy,
+            });
+          } catch {
+            // Skip logos that cannot be embedded in the PDF.
+          }
+          continue;
+        }
         const align = element.align || 'left';
-        element.text.split('\n').forEach((line, lineIndex) => {
-          const textWidth = font.widthOfTextAtSize(line, element.fontSize * sy);
+        const fontSize = (element.fontSize || 14) * sy;
+        const color = element.color || '#111827';
+        (element.text || '').split('\n').forEach((line, lineIndex) => {
+          const textWidth = font.widthOfTextAtSize(line, fontSize);
           const x = element.x * sx + (align === 'center' ? (element.width * sx - textWidth) / 2 : align === 'right' ? element.width * sx - textWidth : 0);
           page.drawText(line, {
             x,
-            y: pageHeight - (element.y + element.fontSize + lineIndex * element.fontSize * 1.2) * sy,
-            size: element.fontSize * sy,
+            y: pageHeight - (element.y + (element.fontSize || 14) + lineIndex * (element.fontSize || 14) * 1.2) * sy,
+            size: fontSize,
             font: element.bold ? boldFont : font,
             color: rgb(
-              parseInt(element.color.slice(1, 3), 16) / 255,
-              parseInt(element.color.slice(3, 5), 16) / 255,
-              parseInt(element.color.slice(5, 7), 16) / 255
+              parseInt(color.slice(1, 3), 16) / 255,
+              parseInt(color.slice(3, 5), 16) / 255,
+              parseInt(color.slice(5, 7), 16) / 255
             ),
           });
         });
@@ -233,7 +282,7 @@ export function LetterheadsTab() {
     }
   }
 
-  const selected = template.elements.find((e) => e.id === selectedId) || template.elements.find((e) => e.id === (dragRef.current?.id));
+  const selected = template.elements.find((e) => e.id === selectedElementId) || template.elements.find((e) => e.id === (dragRef.current?.id));
 
   return (
     <div className="grid gap-4 xl:grid-cols-[220px_minmax(700px,1fr)_260px]">
@@ -253,6 +302,7 @@ export function LetterheadsTab() {
         <CardHeader title="Letterhead editor" action={
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={addText}>Add text</Button>
+            <Button size="sm" variant="outline" onClick={() => void prefillCompanyHeader()}>Prefill company header</Button>
             <Button size="sm" variant="outline" onClick={() => void download(true)} loading={exporting}>Preview</Button>
             <Button size="sm" variant="outline" onClick={() => void download(false)} loading={exporting}>Download</Button>
             <Button size="sm" onClick={save} loading={saving}>Save</Button>
@@ -284,19 +334,22 @@ export function LetterheadsTab() {
               {template.elements.map((element) => (
                 <div
                   key={element.id}
-                  onPointerDown={(e) => { setSelectedId(element.id); startDrag(e, element); }}
-                  className={`absolute cursor-move whitespace-pre-wrap border px-1 ${selectedId === element.id ? 'border-indigo-500' : 'border-transparent hover:border-slate-300'}`}
+                  onPointerDown={(e) => { setSelectedElementId(element.id); startDrag(e, element); }}
+                  className={`absolute cursor-move whitespace-pre-wrap border px-1 ${selectedElementId === element.id ? 'border-indigo-500' : 'border-transparent hover:border-slate-300'}`}
                   style={{
                     left: element.x * SCALE,
                     top: element.y * SCALE,
                     width: element.width * SCALE,
-                    fontSize: element.fontSize * SCALE,
-                    color: element.color,
+                    height: element.kind === 'image' ? (element.height || 80) * SCALE : undefined,
+                    fontSize: (element.fontSize || 14) * SCALE,
+                    color: element.color || '#111827',
                     fontWeight: element.bold ? 700 : 400,
                     textAlign: element.align,
                   }}
                 >
-                  {element.text}
+                  {element.kind === 'image' && element.src
+                    ? <img src={element.src} alt="" className="h-full w-full object-contain" />
+                    : element.text}
                 </div>
               ))}
             </div>
@@ -311,9 +364,13 @@ export function LetterheadsTab() {
             <p className="text-sm text-slate-500">Select a text box to edit it.</p>
           ) : (
             <>
-              <label className="text-xs font-medium">Text<textarea className="mt-1 w-full rounded border p-2 text-sm" rows={4} value={selected.text} onChange={(e) => updateElement(selected.id, { text: e.target.value })} /></label>
-              <Input type="number" value={selected.fontSize} onChange={(e) => updateElement(selected.id, { fontSize: Number(e.target.value) })} />
-              <Input type="color" value={selected.color} onChange={(e) => updateElement(selected.id, { color: e.target.value })} />
+              {selected.kind !== 'image' && (
+                <>
+                  <label className="text-xs font-medium">Text<textarea className="mt-1 w-full rounded border p-2 text-sm" rows={4} value={selected.text || ''} onChange={(e) => updateElement(selected.id, { text: e.target.value })} /></label>
+                  <Input type="number" value={selected.fontSize || 14} onChange={(e) => updateElement(selected.id, { fontSize: Number(e.target.value) })} />
+                  <Input type="color" value={selected.color || '#111827'} onChange={(e) => updateElement(selected.id, { color: e.target.value })} />
+                </>
+              )}
               <Select value={selected.align || 'left'} onChange={(e) => updateElement(selected.id, { align: e.target.value as LetterheadElement['align'] })}>
                 <option value="left">Left</option><option value="center">Center</option><option value="right">Right</option>
               </Select>
@@ -327,7 +384,7 @@ export function LetterheadsTab() {
               <Button size="sm" variant="danger" onClick={() => setTemplate((v) => ({ ...v, elements: v.elements.filter((e) => e.id !== selected.id) }))}>Delete text box</Button>
             </>
           )}
-          {selectedId && <Button size="sm" variant="outline" className="w-full" onClick={remove}>Delete template</Button>}
+          {templateId && <Button size="sm" variant="outline" className="w-full" onClick={remove}>Delete template</Button>}
         </CardBody>
       </Card>
     </div>

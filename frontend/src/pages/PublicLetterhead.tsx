@@ -5,12 +5,15 @@ import { API_BASE_URL } from '../api/client';
 
 interface Element {
   id: string;
-  text: string;
+  kind?: 'text' | 'image';
+  text?: string;
+  src?: string;
   x: number;
   y: number;
   width: number;
-  fontSize: number;
-  color: string;
+  height?: number;
+  fontSize?: number;
+  color?: string;
   bold?: boolean;
   align?: 'left' | 'center' | 'right';
   page?: number;
@@ -99,16 +102,26 @@ export default function PublicLetterhead() {
       const { width: pageWidth, height: pageHeight } = page.getSize();
       const sx = pageWidth / draft.pageWidth;
       const sy = pageHeight / draft.pageHeight;
-      element.text.split('\n').forEach((line, index) => {
-        const textWidth = font.widthOfTextAtSize(line, element.fontSize * sy);
+      if (element.kind === 'image' && element.src) {
+        try {
+          const bytes = dataUriBytes(element.src);
+          const image = element.src.includes('image/png') ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes);
+          page.drawImage(image, { x: element.x * sx, y: pageHeight - (element.y + (element.height || 80)) * sy, width: element.width * sx, height: (element.height || 80) * sy });
+        } catch {}
+        continue;
+      }
+      const fontSize = (element.fontSize || 14) * sy;
+      const color = element.color || '#111827';
+      (element.text || '').split('\n').forEach((line, index) => {
+        const textWidth = font.widthOfTextAtSize(line, fontSize);
         const align = element.align || 'left';
         const x = element.x * sx + (align === 'center' ? (element.width * sx - textWidth) / 2 : align === 'right' ? element.width * sx - textWidth : 0);
         page.drawText(line, {
           x,
-          y: pageHeight - (element.y + element.fontSize + index * element.fontSize * 1.2) * sy,
-          size: element.fontSize * sy,
+          y: pageHeight - (element.y + (element.fontSize || 14) + index * (element.fontSize || 14) * 1.2) * sy,
+          size: fontSize,
           font: element.bold ? bold : font,
-          color: rgb(parseInt(element.color.slice(1, 3), 16) / 255, parseInt(element.color.slice(3, 5), 16) / 255, parseInt(element.color.slice(5, 7), 16) / 255),
+          color: rgb(parseInt(color.slice(1, 3), 16) / 255, parseInt(color.slice(3, 5), 16) / 255, parseInt(color.slice(5, 7), 16) / 255),
         });
       });
     }
@@ -155,14 +168,17 @@ export default function PublicLetterhead() {
                   left: element.x * SCALE,
                   top: element.y * SCALE,
                   width: element.width * SCALE,
-                  fontSize: element.fontSize * SCALE,
-                  color: element.color,
+                  height: element.kind === 'image' ? (element.height || 80) * SCALE : undefined,
+                  fontSize: (element.fontSize || 14) * SCALE,
+                  color: element.color || '#111827',
                   fontWeight: element.bold ? 700 : 400,
                   textAlign: element.align,
                   whiteSpace: 'pre-wrap',
                 }}
               >
-                {element.text}
+                {element.kind === 'image' && element.src
+                ? <img src={element.src} alt="" className="h-full w-full object-contain" />
+                : element.text}
               </div>
             ))}
           </div>
@@ -170,9 +186,13 @@ export default function PublicLetterhead() {
         <div className="space-y-3 rounded border p-3">
           {selected ? (
             <>
-              <label className="block text-sm">Text<textarea className="mt-1 w-full rounded border p-2" rows={4} value={selected.text} onChange={(e) => update(selected.id, { text: e.target.value })} /></label>
-              <label className="block text-sm">Font size<input className="mt-1 w-full rounded border p-2" type="number" value={selected.fontSize} onChange={(e) => update(selected.id, { fontSize: Number(e.target.value) })} /></label>
-              <label className="block text-sm">Color<input className="mt-1 w-full" type="color" value={selected.color} onChange={(e) => update(selected.id, { color: e.target.value })} /></label>
+              {selected.kind !== 'image' && (
+                <>
+                  <label className="block text-sm">Text<textarea className="mt-1 w-full rounded border p-2" rows={4} value={selected.text || ''} onChange={(e) => update(selected.id, { text: e.target.value })} /></label>
+                  <label className="block text-sm">Font size<input className="mt-1 w-full rounded border p-2" type="number" value={selected.fontSize || 14} onChange={(e) => update(selected.id, { fontSize: Number(e.target.value) })} /></label>
+                  <label className="block text-sm">Color<input className="mt-1 w-full" type="color" value={selected.color || '#111827'} onChange={(e) => update(selected.id, { color: e.target.value })} /></label>
+                </>
+              )}
             </>
           ) : <p className="text-sm text-slate-500">Select a text box to edit.</p>}
         </div>
