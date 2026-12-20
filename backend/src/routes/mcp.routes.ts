@@ -101,7 +101,7 @@ function assertWriteRole(role: McpRole) {
   if (role === 'viewer') throw new Error('This action requires admin or accountant role');
 }
 
-function createMcpServer(companyId: string, role: McpRole, accessToken: string) {
+function createMcpServer(companyId: string, role: McpRole) {
   const server = new McpServer({ name: 'billing-app-mcp', version: '1.0.0' });
 
   server.registerTool('list_customers', {
@@ -251,14 +251,12 @@ function createMcpServer(companyId: string, role: McpRole, accessToken: string) 
     const frontendUrl = (process.env.FRONTEND_URL || 'https://billgst-app.pages.dev').replace(/\/$/, '');
     const url = new URL(`${frontendUrl}/serve/invoice/${encodeURIComponent(invoiceId)}`);
     url.searchParams.set('design', design || 'classic');
-    url.searchParams.set('mcp_token', accessToken);
-    url.searchParams.set('mcp_company', companyId);
 
     return {
       content: [
         {
           type: 'text',
-          text: `Open the Billing App invoice page for ${invoice.invoice_number}. Use Download PDF to save the exact billing design.`,
+          text: `Open the Billing App invoice page for ${invoice.invoice_number}: ${url.toString()}. Sign in if prompted, select the matching company, and use Download PDF for the exact billing design.`,
         },
         {
           type: 'resource_link',
@@ -420,7 +418,7 @@ mcpRouter.post('/', async (req, res) => {
     return;
   }
 
-  const server = createMcpServer(companyId, membership.role, token);
+  const server = createMcpServer(companyId, membership.role);
   try {
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     await server.connect(transport);
