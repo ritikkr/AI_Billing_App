@@ -19,6 +19,18 @@ const PAGE_WIDTH = 595;
 const PAGE_HEIGHT = 842;
 const CANVAS_WIDTH = 650;
 const SCALE = CANVAS_WIDTH / PAGE_WIDTH;
+type LetterheadDesign = 'classic' | 'modern' | 'minimal';
+
+function designStyle(element: LetterheadElement, design: LetterheadDesign): { fontSize: number; color: string } {
+  if (design === 'modern') {
+    return {
+      fontSize: (element.fontSize || 14) * 0.95,
+      color: element.color === '#dc2626' ? '#1e3a8a' : (element.color || '#111827'),
+    };
+  }
+  if (design === 'minimal') return { fontSize: (element.fontSize || 14) * 0.9, color: element.color || '#111827' };
+  return { fontSize: element.fontSize || 14, color: element.color || '#111827' };
+}
 
 function newElement(): LetterheadElement {
   return {
@@ -65,6 +77,7 @@ export function LetterheadsTab() {
   const [exporting, setExporting] = useState(false);
   const [startMode, setStartMode] = useState<'fresh' | 'estimate' | 'certificate'>('fresh');
   const [designMode, setDesignMode] = useState<'company-header' | 'background'>('company-header');
+  const [previewDesign, setPreviewDesign] = useState<LetterheadDesign>('classic');
   const dragRef = useRef<{ id: string; offsetX: number; offsetY: number } | null>(null);
   const autoPrefillRef = useRef(false);
 
@@ -201,18 +214,18 @@ export function LetterheadsTab() {
         { id: crypto.randomUUID(), kind: 'text', text: [company.phone, company.phone ? '' : company.email].filter(Boolean).join(' / '), x: 410, y: 72, width: 160, fontSize: 9, color: '#475569', align: 'right' },
         { id: crypto.randomUUID(), kind: 'text', text: 'Deals in: All Type of Pest Control like-', x: 330, y: 92, width: 240, fontSize: 9, color: '#475569', align: 'right' },
         { id: crypto.randomUUID(), kind: 'text', text: address || 'Company address', x: 330, y: 108, width: 240, fontSize: 9, color: '#475569', align: 'right' },
-        { id: crypto.randomUUID(), kind: 'text', text: `License No: ${company.licenseNo || '__________'}${company.isoNumber ? `  |  ISO: ${company.isoNumber}` : ''}`, x: 75, y: 145, width: 495, fontSize: 10, color: '#243c64', bold: true },
-        { id: crypto.randomUUID(), kind: 'text', text: `Dated: ${today}`, x: 430, y: 145, width: 140, fontSize: 10, color: '#243c64', bold: true, align: 'right' },
-        { id: crypto.randomUUID(), kind: 'text', text: 'Estimate', x: 75, y: 205, width: 220, fontSize: 18, color: '#243c64', bold: true },
-        { id: crypto.randomUUID(), kind: 'text', text: 'Estimate For:', x: 75, y: 255, width: 495, fontSize: 11, color: '#475569' },
-        { id: crypto.randomUUID(), kind: 'text', text: 'Charges (Monthly): __________', x: 75, y: 330, width: 230, fontSize: 11, color: '#475569', bold: true },
-        { id: crypto.randomUUID(), kind: 'text', text: 'GST: GST extra as applicable', x: 330, y: 330, width: 240, fontSize: 11, color: '#475569' },
-        { id: crypto.randomUUID(), kind: 'text', text: `Service Address: ${address || '________________'}`, x: 75, y: 395, width: 495, fontSize: 10, color: '#475569' },
-        { id: crypto.randomUUID(), kind: 'text', text: 'Bank Details:', x: 75, y: 470, width: 220, fontSize: 16, color: '#243c64', bold: true },
-        { id: crypto.randomUUID(), kind: 'text', text: `Bank Name: ${company.bankName || '________'}`, x: 75, y: 510, width: 240, fontSize: 10, color: '#475569' },
-        { id: crypto.randomUUID(), kind: 'text', text: `Account Holder: ${company.name}`, x: 330, y: 510, width: 240, fontSize: 10, color: '#475569' },
-        { id: crypto.randomUUID(), kind: 'text', text: `Account No: ${company.bankAccountNo || '________'}`, x: 75, y: 535, width: 240, fontSize: 10, color: '#475569' },
-        { id: crypto.randomUUID(), kind: 'text', text: `IFSC Code: ${company.bankIfsc || '________'}`, x: 330, y: 535, width: 240, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `License No: ${company.licenseNo || '__________'}${company.isoNumber ? `  |  ISO: ${company.isoNumber}` : ''}`, x: 75, y: 190, width: 495, fontSize: 10, color: '#243c64', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: `Dated: ${today}`, x: 430, y: 190, width: 140, fontSize: 10, color: '#243c64', bold: true, align: 'right' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Estimate', x: 75, y: 250, width: 220, fontSize: 18, color: '#243c64', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Estimate For:', x: 75, y: 300, width: 495, fontSize: 11, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Charges (Monthly): __________', x: 75, y: 375, width: 230, fontSize: 11, color: '#475569', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: 'GST: GST extra as applicable', x: 330, y: 375, width: 240, fontSize: 11, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `Service Address: ${address || '________________'}`, x: 75, y: 440, width: 495, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Bank Details:', x: 75, y: 515, width: 220, fontSize: 16, color: '#243c64', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: `Bank Name: ${company.bankName || '________'}`, x: 75, y: 555, width: 240, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `Account Holder: ${company.name}`, x: 330, y: 555, width: 240, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `Account No: ${company.bankAccountNo || '________'}`, x: 75, y: 580, width: 240, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `IFSC Code: ${company.bankIfsc || '________'}`, x: 330, y: 580, width: 240, fontSize: 10, color: '#475569' },
       ];
       setTemplate((v) => ({ ...v, elements: [...v.elements, ...elements] }));
       setSelectedElementId(null);
@@ -329,8 +342,9 @@ export function LetterheadsTab() {
           continue;
         }
         const align = element.align || 'left';
-        const fontSize = (element.fontSize || 14) * sy;
-        const color = element.color || '#111827';
+        const styled = designStyle(element, previewDesign);
+        const fontSize = styled.fontSize * sy;
+        const color = styled.color;
         (element.text || '').split('\n').forEach((line, lineIndex) => {
           const textWidth = font.widthOfTextAtSize(line, fontSize);
           const x = element.x * sx + (align === 'center' ? (element.width * sx - textWidth) / 2 : align === 'right' ? element.width * sx - textWidth : 0);
@@ -393,6 +407,17 @@ export function LetterheadsTab() {
           </div>
         } />
         <CardBody>
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-slate-600">Preview design</span>
+            {(['classic', 'modern', 'minimal'] as LetterheadDesign[]).map((design) => (
+              <Button key={design} size="sm" variant={previewDesign === design ? 'primary' : 'outline'} onClick={() => setPreviewDesign(design)}>
+                {design[0].toUpperCase() + design.slice(1)}
+              </Button>
+            ))}
+          </div>
+          <p className="mb-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            Company header zone: top 170 pt. MCP/custom elements should begin at y ≥ 170 (recommended y = 190).
+          </p>
           <div className="mb-3 grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 md:grid-cols-3">
             <label className="text-xs font-medium">Start with
               <Select value={startMode} onChange={(e) => setStartMode(e.target.value as typeof startMode)}>
@@ -434,6 +459,9 @@ export function LetterheadsTab() {
                 <img src={template.backgroundData} alt="Letterhead" className="absolute inset-0 h-full w-full object-fill" />
               )}
               {template.elements.map((element) => (
+                (() => {
+                  const styled = designStyle(element, previewDesign);
+                  return (
                 <div
                   key={element.id}
                   onPointerDown={(e) => { setSelectedElementId(element.id); startDrag(e, element); }}
@@ -443,8 +471,8 @@ export function LetterheadsTab() {
                     top: element.y * SCALE,
                     width: element.width * SCALE,
                     height: element.kind === 'image' ? (element.height || 80) * SCALE : undefined,
-                    fontSize: (element.fontSize || 14) * SCALE,
-                    color: element.color || '#111827',
+                    fontSize: styled.fontSize * SCALE,
+                    color: styled.color,
                     fontWeight: element.bold ? 700 : 400,
                     textAlign: element.align,
                   }}
@@ -453,6 +481,8 @@ export function LetterheadsTab() {
                     ? <img src={element.src} alt="" className="h-full w-full object-contain" />
                     : element.text}
                 </div>
+                  );
+                })()
               ))}
             </div>
           </div>

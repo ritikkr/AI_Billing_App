@@ -21,6 +21,7 @@ interface Element {
 
 interface Draft {
   name: string;
+  headerHeight?: number;
   backgroundType: 'blank' | 'pdf' | 'image';
   backgroundData: string | null;
   backgroundName: string | null;
@@ -32,6 +33,15 @@ interface Draft {
 
 const CANVAS_WIDTH = 650;
 const SCALE = CANVAS_WIDTH / 595;
+type LetterheadDesign = 'classic' | 'modern' | 'minimal';
+
+function styleForDesign(element: Element, design: LetterheadDesign): Partial<Element> {
+  if (design === 'classic') return {};
+  if (design === 'modern') {
+    return { color: element.color === '#dc2626' ? '#1e3a8a' : element.color, fontSize: element.fontSize ? element.fontSize * 0.95 : undefined };
+  }
+  return { fontSize: element.fontSize ? element.fontSize * 0.9 : undefined };
+}
 
 function dataUriBytes(dataUri: string) {
   return Uint8Array.from(atob(dataUri.split(',')[1]), (c) => c.charCodeAt(0));
@@ -42,6 +52,7 @@ export default function PublicLetterhead() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [design, setDesign] = useState<LetterheadDesign>('classic');
   const dragRef = useRef<{ id: string; offsetX: number; offsetY: number } | null>(null);
 
   useEffect(() => {
@@ -110,8 +121,9 @@ export default function PublicLetterhead() {
         } catch {}
         continue;
       }
-      const fontSize = (element.fontSize || 14) * sy;
-      const color = element.color || '#111827';
+      const styled = styleForDesign(element, design);
+      const fontSize = (styled.fontSize || element.fontSize || 14) * sy;
+      const color = styled.color || element.color || '#111827';
       (element.text || '').split('\n').forEach((line, index) => {
         const textWidth = font.widthOfTextAtSize(line, fontSize);
         const align = element.align || 'left';
@@ -138,13 +150,22 @@ export default function PublicLetterhead() {
   if (!draft) return <div className="p-10 text-center">Loading letterhead…</div>;
   const selected = draft.elements.find((element) => element.id === selectedId);
   const canvasHeight = draft.pageHeight * (CANVAS_WIDTH / draft.pageWidth);
+  const headerHeight = draft.headerHeight || 170;
 
   return (
     <div className="mx-auto max-w-6xl p-4">
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-xl font-semibold">{draft.name}</h1>
-        <button className="rounded bg-indigo-600 px-4 py-2 text-sm text-white" onClick={() => void download()}>Download PDF</button>
+        <div className="flex items-center gap-2">
+          {(['classic', 'modern', 'minimal'] as LetterheadDesign[]).map((option) => (
+            <button key={option} onClick={() => setDesign(option)} className={`rounded border px-3 py-1.5 text-xs capitalize ${design === option ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-300 bg-white'}`}>{option}</button>
+          ))}
+          <button className="rounded bg-indigo-600 px-4 py-2 text-sm text-white" onClick={() => void download()}>Download PDF</button>
+        </div>
       </div>
+      <p className="mb-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        Company header area: top {headerHeight} pt. MCP/custom elements should begin at y &gt;= {headerHeight} (recommended y=190).
+      </p>
       <div className="grid gap-4 md:grid-cols-[1fr_260px]">
         <div className="overflow-auto bg-slate-100 p-4">
           <div
@@ -159,7 +180,9 @@ export default function PublicLetterhead() {
             {draft.backgroundType === 'image' && draft.backgroundData && (
               <img src={draft.backgroundData} alt="" className="absolute inset-0 h-full w-full object-fill" />
             )}
-            {draft.elements.map((element) => (
+            {draft.elements.map((element) => {
+              const styled = styleForDesign(element, design);
+              return (
               <div
                 key={element.id}
                 onPointerDown={(e) => { setSelectedId(element.id); startDrag(e, element); }}
@@ -169,8 +192,8 @@ export default function PublicLetterhead() {
                   top: element.y * SCALE,
                   width: element.width * SCALE,
                   height: element.kind === 'image' ? (element.height || 80) * SCALE : undefined,
-                  fontSize: (element.fontSize || 14) * SCALE,
-                  color: element.color || '#111827',
+                  fontSize: (styled.fontSize || element.fontSize || 14) * SCALE,
+                  color: styled.color || element.color || '#111827',
                   fontWeight: element.bold ? 700 : 400,
                   textAlign: element.align,
                   whiteSpace: 'pre-wrap',
@@ -180,7 +203,8 @@ export default function PublicLetterhead() {
                 ? <img src={element.src} alt="" className="h-full w-full object-contain" />
                 : (element.text || '')}
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
         <div className="space-y-3 rounded border p-3">
