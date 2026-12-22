@@ -16,7 +16,6 @@ import { Badge } from '../../components/ui/Badge';
 import { PageLoader } from '../../components/ui/Spinner';
 import { AccountsTab } from './AccountsTab';
 import { PrintDownloadTab } from './PrintDownloadTab';
-import { LetterheadsTab } from './LetterheadsTab';
 import type { Role } from '../../types';
 
 const TABS = [
@@ -24,7 +23,6 @@ const TABS = [
   { key: 'accounts', label: 'Accounts' },
   { key: 'users', label: 'Users & Roles' },
   { key: 'preferences', label: 'Print & Download' },
-  { key: 'letterheads', label: 'Letterheads' },
 ] as const;
 
 export default function CompanySettings() {
@@ -34,11 +32,10 @@ export default function CompanySettings() {
   const tab = tabParam === 'users' ? 'users'
     : tabParam === 'preferences' ? 'preferences'
     : tabParam === 'accounts' ? 'accounts'
-    : tabParam === 'letterheads' ? 'letterheads'
     : 'profile';
 
   return (
-    <div className={clsx('mx-auto space-y-4', tab === 'letterheads' ? 'max-w-[1320px]' : 'max-w-4xl')}>
+    <div className="mx-auto max-w-4xl space-y-4">
       <div>
         <h1 className="text-xl font-semibold text-slate-900">Settings</h1>
         <p className="text-sm text-slate-500">Manage your company profile and team access</p>
@@ -59,7 +56,6 @@ export default function CompanySettings() {
       {tab === 'profile' ? <ProfileTab readOnly={!isAdmin} />
         : tab === 'accounts' ? <AccountsTab />
         : tab === 'preferences' ? <PrintDownloadTab />
-        : tab === 'letterheads' ? <LetterheadsTab />
         : <UsersTab />}
     </div>
   );

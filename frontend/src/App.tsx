@@ -27,6 +27,7 @@ import CompanySettings from './pages/settings/CompanySettings';
 import Profile from './pages/Profile';
 import ServeDocument from './pages/serve/ServeDocument';
 import PublicLetterhead from './pages/PublicLetterhead';
+import Letterheads from './pages/letterheads/Letterheads';
 
 export default function App() {
   return (
@@ -59,6 +60,7 @@ export default function App() {
             <Route path="/certificates/new" element={<CertificateForm />} />
             <Route path="/certificates/:id" element={<CertificateDetail />} />
             <Route path="/certificates/:id/edit" element={<CertificateForm />} />
+            <Route path="/letterheads" element={<Letterheads />} />
             <Route path="/credit-notes" element={<CreditNotesList />} />
             <Route path="/credit-notes/new" element={<CreditNoteForm />} />
             <Route path="/credit-notes/:id" element={<CreditNoteDetail />} />

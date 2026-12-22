@@ -272,7 +272,7 @@ function createMcpServer(companyId: string, role: McpRole) {
 
   server.registerTool('open_letterhead_editor', {
     description:
-      'Create a short-lived public letterhead draft. IMPORTANT LAYOUT CONTRACT: the PDF canvas is A4, 595pt wide by 842pt tall. The company header is fixed and occupies y=0 through y=170; it may not overlap. MCP clients do not need to calculate header-safe coordinates: provide normal document content in elements and the server will place elements below the header. Recommended input y values are 170-760; values below 170 are automatically moved to the next available body position. For estimates/certificates, choose template="estimate" or "certificate"; for arbitrary content, choose template="fresh" and provide text elements in reading order. Keep x=35-75 for left margin, width=220-520, and fontSize=10-12 for body text. This tool is authoritative for returned positions.',
+      'Create a short-lived public letterhead draft. IMPORTANT LAYOUT CONTRACT: the PDF canvas is A4, 595pt wide by 842pt tall. The company header is fixed and occupies y=0 through y=220; it may not overlap. Provide normal document content in elements and the server places elements below the header. Recommended input y values are 240-760; values below 220 are automatically moved to the next available body position. For estimates/certificates, choose template="estimate" or "certificate"; for arbitrary content, choose template="fresh" and provide text elements in reading order. Keep x=35-75 for left margin, width=220-520, and fontSize=10-12 for body text.',
     inputSchema: {
       name: z.string().min(1).optional().describe('Draft name shown to the client'),
       backgroundType: z.enum(['blank', 'pdf', 'image']).optional().describe('Usually blank; pdf/image is for a fixed uploaded background'),
@@ -281,7 +281,7 @@ function createMcpServer(companyId: string, role: McpRole) {
       pageWidth: z.number().positive().optional(),
       pageHeight: z.number().positive().optional(),
       backgroundPage: z.number().int().min(0).optional(),
-      template: z.enum(['fresh', 'estimate', 'certificate']).optional().describe('Choose estimate/certificate for preset document fields, or fresh for arbitrary supplied elements'),
+      template: z.enum(['fresh', 'estimate', 'certificate', 'reference']).optional().describe('Choose estimate/certificate/reference for preset document fields, or fresh for arbitrary supplied elements'),
       design: z.enum(['company-header', 'background']).optional().describe('Company header is included for every draft; background means the uploaded background is also used'),
       elements: z.array(z.object({
         id: z.string().optional(),
@@ -289,7 +289,7 @@ function createMcpServer(companyId: string, role: McpRole) {
         text: z.string().optional().describe('Text content in document reading order'),
         src: z.string().optional(),
         x: z.number().describe('Horizontal position in A4 pt. Omit intent is not supported; use 40 for standard body, 75 for preset body'),
-        y: z.number().describe('Requested vertical position in A4 pt. Server enforces y >= 170 and will auto-place reading-order elements below the header'),
+        y: z.number().describe('Requested vertical position in A4 pt. Server enforces y >= 220 and will auto-place reading-order elements below the header'),
         width: z.number().positive().describe('Text box width in pt; 520 is standard full body width'),
         height: z.number().positive().optional(),
         fontSize: z.number().positive().max(72).optional().describe('10-12pt recommended for body text'),
@@ -297,7 +297,7 @@ function createMcpServer(companyId: string, role: McpRole) {
         bold: z.boolean().optional(),
         align: z.enum(['left', 'center', 'right']).optional(),
         page: z.number().int().min(0).optional(),
-      }).describe('Document body element. Send content and approximate reading position; the server moves it below the fixed header and in reading order')).optional(),
+      }).describe('Document body element. Send content and approximate reading position; the server moves it below the fixed 220pt header and in reading order')).optional(),
     },
   }, async (input) => {
     const company = await db.prepare(`SELECT * FROM companies WHERE id = ?`).get(companyId) as any;
@@ -323,34 +323,48 @@ function createMcpServer(companyId: string, role: McpRole) {
       headerElements.unshift({ id: crypto.randomUUID(), kind: 'image', src: company.logo_url, x: 55, y: 25, width: 80, height: 80, page: 0 } as any);
     }
     const templateElements: any[] = input.template === 'estimate' ? [
-      { id: crypto.randomUUID(), kind: 'text', text: `License No: ${company?.license_no || '__________'}${company?.iso_number ? `  |  ISO: ${company.iso_number}` : ''}`, x: 75, y: 190, width: 495, fontSize: 10, color: '#243c64', bold: true, page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: `Dated: ${today}`, x: 430, y: 190, width: 140, fontSize: 10, color: '#243c64', bold: true, align: 'right', page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: 'Estimate', x: 75, y: 250, width: 220, fontSize: 18, color: '#243c64', bold: true, page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: 'Estimate For:', x: 75, y: 300, width: 495, fontSize: 11, color: '#475569', page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: 'Charges (Monthly): __________', x: 75, y: 375, width: 230, fontSize: 11, color: '#475569', bold: true, page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: 'GST: GST extra as applicable', x: 330, y: 375, width: 240, fontSize: 11, color: '#475569', page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: `Service Address: ${address || '________________'}`, x: 75, y: 440, width: 495, fontSize: 10, color: '#475569', page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: 'Bank Details:', x: 75, y: 515, width: 220, fontSize: 16, color: '#243c64', bold: true, page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: `Bank Name: ${company?.bank_name || '________'}`, x: 75, y: 555, width: 240, fontSize: 10, color: '#475569', page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: `Account Holder: ${company?.name || ''}`, x: 330, y: 555, width: 240, fontSize: 10, color: '#475569', page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: `Account No: ${company?.bank_account_no || '________'}`, x: 75, y: 580, width: 240, fontSize: 10, color: '#475569', page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: `IFSC Code: ${company?.bank_ifsc || '________'}`, x: 330, y: 580, width: 240, fontSize: 10, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `License No: ${company?.license_no || '__________'}${company?.iso_number ? `  |  ISO: ${company.iso_number}` : ''}`, x: 75, y: 240, width: 495, fontSize: 10, color: '#243c64', bold: true, page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Dated: ${today}`, x: 430, y: 240, width: 140, fontSize: 10, color: '#243c64', bold: true, align: 'right', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'Estimate', x: 75, y: 285, width: 220, fontSize: 18, color: '#243c64', bold: true, page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'Estimate For:', x: 75, y: 335, width: 495, fontSize: 11, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'Charges (Monthly): __________', x: 75, y: 410, width: 230, fontSize: 11, color: '#475569', bold: true, page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'GST: GST extra as applicable', x: 330, y: 410, width: 240, fontSize: 11, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Service Address: ${address || '________________'}`, x: 75, y: 475, width: 495, fontSize: 10, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'Bank Details:', x: 75, y: 550, width: 220, fontSize: 16, color: '#243c64', bold: true, page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Bank Name: ${company?.bank_name || '________'}`, x: 75, y: 590, width: 240, fontSize: 10, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Account Holder: ${company?.name || ''}`, x: 330, y: 590, width: 240, fontSize: 10, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Account No: ${company?.bank_account_no || '________'}`, x: 75, y: 615, width: 240, fontSize: 10, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `IFSC Code: ${company?.bank_ifsc || '________'}`, x: 330, y: 615, width: 240, fontSize: 10, color: '#475569', page: 0 },
     ] : input.template === 'certificate' ? [
       { id: crypto.randomUUID(), kind: 'text', text: 'Certificate', x: 95, y: 180, width: 405, fontSize: 28, color: '#111827', bold: true, align: 'center', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: 'This is to certify that', x: 95, y: 245, width: 405, fontSize: 12, color: '#475569', align: 'center', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: '________________________________', x: 95, y: 285, width: 405, fontSize: 16, color: '#111827', bold: true, align: 'center', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: 'has completed the treatment/service described herein.', x: 95, y: 335, width: 405, fontSize: 12, color: '#475569', align: 'center', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: `Date: ${today}`, x: 95, y: 610, width: 160, fontSize: 11, color: '#475569', page: 0 },
+    ] : input.template === 'reference' ? [
+      { id: crypto.randomUUID(), kind: 'text', text: `License No: ${company?.license_no || '__________'}`, x: 75, y: 240, width: 220, fontSize: 10, color: '#243c64', bold: true, page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `ISO 9001:2015 ${company?.iso_number || ''}`.trim(), x: 75, y: 265, width: 220, fontSize: 10, color: '#243c64', bold: true, page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Dated: ${today}`, x: 430, y: 240, width: 140, fontSize: 10, color: '#243c64', bold: true, align: 'right', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'Estimate', x: 75, y: 285, width: 220, fontSize: 18, color: '#243c64', bold: true, page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'Estimate For:', x: 75, y: 335, width: 495, fontSize: 11, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'Charges (Monthly): __________', x: 75, y: 410, width: 230, fontSize: 11, color: '#475569', bold: true, page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'GST: GST extra as applicable', x: 330, y: 410, width: 240, fontSize: 11, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Service Address: ${address || '________________'}`, x: 75, y: 475, width: 495, fontSize: 10, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'Bank Details:', x: 75, y: 550, width: 220, fontSize: 16, color: '#243c64', bold: true, page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Bank Name: ${company?.bank_name || '________'}`, x: 75, y: 590, width: 240, fontSize: 10, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Account Holder: ${company?.name || ''}`, x: 330, y: 590, width: 240, fontSize: 10, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Account No: ${company?.bank_account_no || '________'}`, x: 75, y: 615, width: 240, fontSize: 10, color: '#475569', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `IFSC Code: ${company?.bank_ifsc || '________'}`, x: 330, y: 615, width: 240, fontSize: 10, color: '#475569', page: 0 },
     ] : [];
     const requestedElements = input.elements || [];
-    let nextBodyY = 190;
+    let nextBodyY = 240;
     const suppliedElements = requestedElements.map((element) => {
       const requestedY = Number(element.y);
       const estimatedHeight = Math.max(
         element.height || 0,
         ((element.text || '').split('\n').length * (element.fontSize || 11) * 1.35)
       );
-      const safeY = requestedY >= 170 ? Math.max(requestedY, nextBodyY) : nextBodyY;
+      const safeY = requestedY >= 220 ? Math.max(requestedY, nextBodyY) : nextBodyY;
       nextBodyY = safeY + estimatedHeight + 10;
       return {
         ...element,

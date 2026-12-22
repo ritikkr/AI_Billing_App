@@ -21,7 +21,7 @@ publicLetterheadsRouter.get('/drafts/:token', async (req, res) => {
   try { elements = JSON.parse(row.elements || '[]'); } catch { elements = []; }
   res.json({
     name: row.name,
-    headerHeight: 170,
+    headerHeight: 220,
     backgroundType: row.background_type,
     backgroundData: row.background_data,
     backgroundName: row.background_name,

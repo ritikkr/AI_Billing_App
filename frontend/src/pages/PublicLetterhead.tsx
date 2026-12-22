@@ -150,7 +150,7 @@ export default function PublicLetterhead() {
   if (!draft) return <div className="p-10 text-center">Loading letterhead…</div>;
   const selected = draft.elements.find((element) => element.id === selectedId);
   const canvasHeight = draft.pageHeight * (CANVAS_WIDTH / draft.pageWidth);
-  const headerHeight = draft.headerHeight || 170;
+  const headerHeight = draft.headerHeight || 220;
 
   return (
     <div className="mx-auto max-w-6xl p-4">
@@ -164,7 +164,7 @@ export default function PublicLetterhead() {
         </div>
       </div>
       <p className="mb-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-        Company header area: top {headerHeight} pt. MCP/custom elements should begin at y &gt;= {headerHeight} (recommended y=190).
+        Company header area: top {headerHeight} pt. MCP/custom elements should begin at y &gt;= {headerHeight} (recommended y=240).
       </p>
       <div className="grid gap-4 md:grid-cols-[1fr_260px]">
         <div className="overflow-auto bg-slate-100 p-4">

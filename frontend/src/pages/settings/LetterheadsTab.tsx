@@ -75,7 +75,7 @@ export function LetterheadsTab() {
   const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [startMode, setStartMode] = useState<'fresh' | 'estimate' | 'certificate'>('fresh');
+  const [startMode, setStartMode] = useState<'fresh' | 'estimate' | 'certificate' | 'reference'>('fresh');
   const [designMode, setDesignMode] = useState<'company-header' | 'background'>('company-header');
   const [previewDesign, setPreviewDesign] = useState<LetterheadDesign>('classic');
   const dragRef = useRef<{ id: string; offsetX: number; offsetY: number } | null>(null);
@@ -214,18 +214,18 @@ export function LetterheadsTab() {
         { id: crypto.randomUUID(), kind: 'text', text: [company.phone, company.phone ? '' : company.email].filter(Boolean).join(' / '), x: 410, y: 72, width: 160, fontSize: 9, color: '#475569', align: 'right' },
         { id: crypto.randomUUID(), kind: 'text', text: 'Deals in: All Type of Pest Control like-', x: 330, y: 92, width: 240, fontSize: 9, color: '#475569', align: 'right' },
         { id: crypto.randomUUID(), kind: 'text', text: address || 'Company address', x: 330, y: 108, width: 240, fontSize: 9, color: '#475569', align: 'right' },
-        { id: crypto.randomUUID(), kind: 'text', text: `License No: ${company.licenseNo || '__________'}${company.isoNumber ? `  |  ISO: ${company.isoNumber}` : ''}`, x: 75, y: 190, width: 495, fontSize: 10, color: '#243c64', bold: true },
-        { id: crypto.randomUUID(), kind: 'text', text: `Dated: ${today}`, x: 430, y: 190, width: 140, fontSize: 10, color: '#243c64', bold: true, align: 'right' },
-        { id: crypto.randomUUID(), kind: 'text', text: 'Estimate', x: 75, y: 250, width: 220, fontSize: 18, color: '#243c64', bold: true },
-        { id: crypto.randomUUID(), kind: 'text', text: 'Estimate For:', x: 75, y: 300, width: 495, fontSize: 11, color: '#475569' },
-        { id: crypto.randomUUID(), kind: 'text', text: 'Charges (Monthly): __________', x: 75, y: 375, width: 230, fontSize: 11, color: '#475569', bold: true },
-        { id: crypto.randomUUID(), kind: 'text', text: 'GST: GST extra as applicable', x: 330, y: 375, width: 240, fontSize: 11, color: '#475569' },
-        { id: crypto.randomUUID(), kind: 'text', text: `Service Address: ${address || '________________'}`, x: 75, y: 440, width: 495, fontSize: 10, color: '#475569' },
-        { id: crypto.randomUUID(), kind: 'text', text: 'Bank Details:', x: 75, y: 515, width: 220, fontSize: 16, color: '#243c64', bold: true },
-        { id: crypto.randomUUID(), kind: 'text', text: `Bank Name: ${company.bankName || '________'}`, x: 75, y: 555, width: 240, fontSize: 10, color: '#475569' },
-        { id: crypto.randomUUID(), kind: 'text', text: `Account Holder: ${company.name}`, x: 330, y: 555, width: 240, fontSize: 10, color: '#475569' },
-        { id: crypto.randomUUID(), kind: 'text', text: `Account No: ${company.bankAccountNo || '________'}`, x: 75, y: 580, width: 240, fontSize: 10, color: '#475569' },
-        { id: crypto.randomUUID(), kind: 'text', text: `IFSC Code: ${company.bankIfsc || '________'}`, x: 330, y: 580, width: 240, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `License No: ${company.licenseNo || '__________'}${company.isoNumber ? `  |  ISO: ${company.isoNumber}` : ''}`, x: 75, y: 240, width: 495, fontSize: 10, color: '#243c64', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: `Dated: ${today}`, x: 430, y: 240, width: 140, fontSize: 10, color: '#243c64', bold: true, align: 'right' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Estimate', x: 75, y: 285, width: 220, fontSize: 18, color: '#243c64', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Estimate For:', x: 75, y: 335, width: 495, fontSize: 11, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Charges (Monthly): __________', x: 75, y: 410, width: 230, fontSize: 11, color: '#475569', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: 'GST: GST extra as applicable', x: 330, y: 410, width: 240, fontSize: 11, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `Service Address: ${address || '________________'}`, x: 75, y: 475, width: 495, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Bank Details:', x: 75, y: 550, width: 220, fontSize: 16, color: '#243c64', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: `Bank Name: ${company.bankName || '________'}`, x: 75, y: 590, width: 240, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `Account Holder: ${company.name}`, x: 330, y: 590, width: 240, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `Account No: ${company.bankAccountNo || '________'}`, x: 75, y: 615, width: 240, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `IFSC Code: ${company.bankIfsc || '________'}`, x: 330, y: 615, width: 240, fontSize: 10, color: '#475569' },
       ];
       setTemplate((v) => ({ ...v, elements: [...v.elements, ...elements] }));
       setSelectedElementId(null);
@@ -257,11 +257,46 @@ export function LetterheadsTab() {
     }
   }
 
-  async function applyStartingTemplate(mode: 'fresh' | 'estimate' | 'certificate') {
+  async function applyReferenceStyle() {
+    if (!companyId) return;
+    try {
+      const company = await getCompany(companyId);
+      const address = [company.addressLine1, company.addressLine2, [company.city, company.state, company.pincode].filter(Boolean).join(', ')].filter(Boolean).join(', ');
+      const today = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date());
+      const elements: LetterheadElement[] = [
+        { id: crypto.randomUUID(), kind: 'text', text: company.name, x: 210, y: 24, width: 360, fontSize: 25, color: '#243c64', bold: true, align: 'right' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'PEST CONTROL', x: 410, y: 53, width: 160, fontSize: 14, color: '#243c64', bold: true, align: 'right' },
+        { id: crypto.randomUUID(), kind: 'text', text: [company.phone, company.phone ? '' : company.email].filter(Boolean).join(' / '), x: 410, y: 72, width: 160, fontSize: 9, color: '#475569', align: 'right' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Deals in: All Type of Pest Control like-', x: 330, y: 92, width: 240, fontSize: 9, color: '#475569', align: 'right' },
+        { id: crypto.randomUUID(), kind: 'text', text: [address || 'Company address', 'Cockroach, Termite, Mosquitoes, Lizard, Housefly etc.'].join('\n'), x: 330, y: 108, width: 240, fontSize: 9, color: '#475569', align: 'right' },
+        { id: crypto.randomUUID(), kind: 'text', text: `License No: ${company.licenseNo || '__________'}`, x: 75, y: 240, width: 220, fontSize: 10, color: '#243c64', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: `ISO 9001:2015 ${company.isoNumber || ''}`.trim(), x: 75, y: 265, width: 220, fontSize: 10, color: '#243c64', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: `Dated: ${today}`, x: 430, y: 240, width: 140, fontSize: 10, color: '#243c64', bold: true, align: 'right' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Estimate', x: 75, y: 285, width: 220, fontSize: 18, color: '#243c64', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Estimate For:', x: 75, y: 335, width: 495, fontSize: 11, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Charges (Monthly): __________', x: 75, y: 410, width: 230, fontSize: 11, color: '#475569', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: 'GST: GST extra as applicable', x: 330, y: 410, width: 240, fontSize: 11, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `Service Address: ${address || '________________'}`, x: 75, y: 475, width: 495, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: 'Bank Details:', x: 75, y: 550, width: 220, fontSize: 16, color: '#243c64', bold: true },
+        { id: crypto.randomUUID(), kind: 'text', text: `Bank Name: ${company.bankName || '________'}`, x: 75, y: 590, width: 240, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `Account Holder: ${company.name}`, x: 330, y: 590, width: 240, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `Account No: ${company.bankAccountNo || '________'}`, x: 75, y: 615, width: 240, fontSize: 10, color: '#475569' },
+        { id: crypto.randomUUID(), kind: 'text', text: `IFSC Code: ${company.bankIfsc || '________'}`, x: 330, y: 615, width: 240, fontSize: 10, color: '#475569' },
+      ];
+      setTemplate((v) => ({ ...v, elements: [...v.elements, ...elements] }));
+      setSelectedElementId(null);
+      notify('Reference letterhead layout applied');
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Could not apply reference layout', 'error');
+    }
+  }
+
+  async function applyStartingTemplate(mode: 'fresh' | 'estimate' | 'certificate' | 'reference') {
     setTemplate((v) => ({ ...v, elements: [] }));
     await prefillCompanyHeader();
     if (mode === 'estimate') await applyEstimateStyle();
     else if (mode === 'certificate') await applyCertificateStyle();
+    else if (mode === 'reference') await applyReferenceStyle();
   }
 
   function addText() {
@@ -416,7 +451,7 @@ export function LetterheadsTab() {
             ))}
           </div>
           <p className="mb-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            Company header zone: top 170 pt. MCP/custom elements should begin at y ≥ 170 (recommended y = 190).
+            Company header zone: top 220 pt. MCP/custom elements should begin at y ≥ 220 (recommended y = 240).
           </p>
           <div className="mb-3 grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 md:grid-cols-3">
             <label className="text-xs font-medium">Start with
@@ -424,6 +459,7 @@ export function LetterheadsTab() {
                 <option value="fresh">Fresh letterhead</option>
                 <option value="estimate">Estimate template</option>
                 <option value="certificate">Certificate template</option>
+                <option value="reference">Reference letterhead design</option>
               </Select>
             </label>
             <label className="text-xs font-medium">Design
