@@ -311,15 +311,25 @@ function createMcpServer(companyId: string, role: McpRole) {
       month: 'short',
       year: 'numeric',
     }).format(new Date());
-    const headerElements: any[] = [
+    const headerElements: any[] = input.template === 'reference' ? [
+      ...(company?.logo_url ? [{ id: crypto.randomUUID(), kind: 'image', src: company.logo_url, x: 55, y: 25, width: 80, height: 80, page: 0 }] : []),
+      { id: crypto.randomUUID(), kind: 'text', text: company?.name || 'Company', x: 210, y: 24, width: 360, fontSize: 25, color: '#243c64', bold: true, align: 'right', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'PEST CONTROL', x: 410, y: 53, width: 160, fontSize: 14, color: '#243c64', bold: true, align: 'right', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: [company?.phone, company?.phone ? '' : company?.email].filter(Boolean).join(' / '), x: 410, y: 72, width: 160, fontSize: 9, color: '#475569', align: 'right', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: 'Deals in: All Type of Pest Control like-', x: 330, y: 92, width: 240, fontSize: 9, color: '#475569', align: 'right', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: [address || 'Company address', 'Cockroach, Termite, Mosquitoes, Lizard, Housefly etc.'].join('\n'), x: 330, y: 108, width: 240, fontSize: 9, color: '#475569', align: 'right', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `License No: ${company?.license_no || '__________'}`, x: 75, y: 145, width: 220, fontSize: 10, color: '#243c64', bold: true, page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `ISO 9001:2015 ${company?.iso_number || ''}`.trim(), x: 75, y: 170, width: 220, fontSize: 10, color: '#243c64', bold: true, page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `Dated: ${today}`, x: 430, y: 145, width: 140, fontSize: 10, color: '#243c64', bold: true, align: 'right', page: 0 },
+    ] : [
       { id: crypto.randomUUID(), kind: 'text', text: company?.name || 'Company', x: 150, y: 28, width: 395, fontSize: 28, color: '#dc2626', bold: true, align: 'center', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: 'Deals in : All Type of Pest Control', x: 150, y: 68, width: 395, fontSize: 11, color: '#1d4ed8', bold: true, align: 'center', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: address || 'Company address', x: 150, y: 88, width: 395, fontSize: 9, color: '#111827', align: 'center', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: [company?.phone, company?.email].filter(Boolean).join('  |  '), x: 150, y: 105, width: 395, fontSize: 9, color: '#1d4ed8', align: 'center', page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: 'Ref. No. __________________', x: 35, y: 135, width: 220, fontSize: 10, color: '#111827', bold: true, page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: `Dated ${today} __________________`, x: 355, y: 135, width: 205, fontSize: 10, color: '#111827', bold: true, align: 'right', page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `License No: ${company?.license_no || '__________'}`, x: 35, y: 135, width: 220, fontSize: 10, color: '#111827', bold: true, page: 0 },
+      { id: crypto.randomUUID(), kind: 'text', text: `ISO: ${company?.iso_number || '__________'}  Dated ${today}`, x: 355, y: 135, width: 205, fontSize: 10, color: '#111827', bold: true, align: 'right', page: 0 },
     ];
-    if (company?.logo_url) {
+    if (input.template !== 'reference' && company?.logo_url) {
       headerElements.unshift({ id: crypto.randomUUID(), kind: 'image', src: company.logo_url, x: 55, y: 25, width: 80, height: 80, page: 0 } as any);
     }
     const templateElements: any[] = input.template === 'estimate' ? [
@@ -341,20 +351,6 @@ function createMcpServer(companyId: string, role: McpRole) {
       { id: crypto.randomUUID(), kind: 'text', text: '________________________________', x: 95, y: 285, width: 405, fontSize: 16, color: '#111827', bold: true, align: 'center', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: 'has completed the treatment/service described herein.', x: 95, y: 335, width: 405, fontSize: 12, color: '#475569', align: 'center', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: `Date: ${today}`, x: 95, y: 610, width: 160, fontSize: 11, color: '#475569', page: 0 },
-    ] : input.template === 'reference' ? [
-      { id: crypto.randomUUID(), kind: 'text', text: `License No: ${company?.license_no || '__________'}`, x: 75, y: 240, width: 220, fontSize: 10, color: '#243c64', bold: true, page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: `ISO 9001:2015 ${company?.iso_number || ''}`.trim(), x: 75, y: 265, width: 220, fontSize: 10, color: '#243c64', bold: true, page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: `Dated: ${today}`, x: 430, y: 240, width: 140, fontSize: 10, color: '#243c64', bold: true, align: 'right', page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: 'Estimate', x: 75, y: 285, width: 220, fontSize: 18, color: '#243c64', bold: true, page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: 'Estimate For:', x: 75, y: 335, width: 495, fontSize: 11, color: '#475569', page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: 'Charges (Monthly): __________', x: 75, y: 410, width: 230, fontSize: 11, color: '#475569', bold: true, page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: 'GST: GST extra as applicable', x: 330, y: 410, width: 240, fontSize: 11, color: '#475569', page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: `Service Address: ${address || '________________'}`, x: 75, y: 475, width: 495, fontSize: 10, color: '#475569', page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: 'Bank Details:', x: 75, y: 550, width: 220, fontSize: 16, color: '#243c64', bold: true, page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: `Bank Name: ${company?.bank_name || '________'}`, x: 75, y: 590, width: 240, fontSize: 10, color: '#475569', page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: `Account Holder: ${company?.name || ''}`, x: 330, y: 590, width: 240, fontSize: 10, color: '#475569', page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: `Account No: ${company?.bank_account_no || '________'}`, x: 75, y: 615, width: 240, fontSize: 10, color: '#475569', page: 0 },
-      { id: crypto.randomUUID(), kind: 'text', text: `IFSC Code: ${company?.bank_ifsc || '________'}`, x: 330, y: 615, width: 240, fontSize: 10, color: '#475569', page: 0 },
     ] : [];
     const requestedElements = input.elements || [];
     let nextBodyY = 240;

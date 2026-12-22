@@ -33,10 +33,10 @@ interface Draft {
 
 const CANVAS_WIDTH = 650;
 const SCALE = CANVAS_WIDTH / 595;
-type LetterheadDesign = 'classic' | 'modern' | 'minimal';
+type LetterheadDesign = 'fresh' | 'classic' | 'modern' | 'minimal' | 'reference';
 
 function styleForDesign(element: Element, design: LetterheadDesign): Partial<Element> {
-  if (design === 'classic') return {};
+  if (design === 'fresh' || design === 'classic' || design === 'reference') return {};
   if (design === 'modern') {
     return { color: element.color === '#dc2626' ? '#1e3a8a' : element.color, fontSize: element.fontSize ? element.fontSize * 0.95 : undefined };
   }
@@ -157,7 +157,7 @@ export default function PublicLetterhead() {
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-xl font-semibold">{draft.name}</h1>
         <div className="flex items-center gap-2">
-          {(['classic', 'modern', 'minimal'] as LetterheadDesign[]).map((option) => (
+          {(['fresh', 'classic', 'modern', 'minimal', 'reference'] as LetterheadDesign[]).map((option) => (
             <button key={option} onClick={() => setDesign(option)} className={`rounded border px-3 py-1.5 text-xs capitalize ${design === option ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-300 bg-white'}`}>{option}</button>
           ))}
           <button className="rounded bg-indigo-600 px-4 py-2 text-sm text-white" onClick={() => void download()}>Download PDF</button>
