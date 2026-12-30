@@ -272,7 +272,7 @@ function createMcpServer(companyId: string, role: McpRole) {
 
   server.registerTool('open_letterhead_editor', {
     description:
-      'Create a short-lived public letterhead draft. The letterhead has exactly two designs: design="classic" (standard centered company header) or design="modern" (reference-style right-aligned company header). IMPORTANT LAYOUT CONTRACT: A4 canvas is 595pt wide by 842pt tall. Both designs use a fixed company header occupying y=0 through y=220. The header already uses the top 220pt, including company name/logo, contact, license/ISO/date, and the Modern address/services lines. Never place body content in y<220. Start custom/body elements at y=240 or later. The server auto-places supplied elements in reading order below the header and below earlier supplied elements. Recommended body x=40-75, width=220-520, fontSize=10-12. For estimate/certificate content presets choose template="estimate" or "certificate"; for arbitrary content choose template="fresh" and supply text elements in reading order. The MCP agent may choose classic or modern and supply x/y/width/fontSize/alignment/bold/color for body text boxes. The server enforces y>=220 and computes safe reading-order placement.',
+      'Create a short-lived public letterhead draft. The letterhead has exactly two designs: design="classic" (standard centered company header) or design="modern" (reference-style right-aligned company header). IMPORTANT LAYOUT CONTRACT: A4 canvas is 595pt wide by 842pt tall. Both designs use a fixed company header occupying y=0 through y=220. The header already uses the top 220pt, including company name/logo, contact, license/ISO/date, and the Modern address/services lines. Never place body content in y<220. Start custom/body elements at y=240 or later. The server auto-places supplied elements in reading order below the header and below earlier supplied elements. Recommended body x=40-75, width=220-520, fontSize=10-12. For estimate/certificate content presets choose template="estimate" or "certificate" and omit elements to receive the built-in preset. When elements is supplied, those supplied elements are authoritative and built-in estimate/certificate preset elements are not added, preventing overlap. For arbitrary content choose template="fresh" and supply text elements in reading order. The MCP agent may choose classic or modern and supply x/y/width/fontSize/alignment/bold/color for body text boxes. The server enforces y>=220 and computes safe reading-order placement.',
     inputSchema: {
       name: z.string().min(1).optional().describe('Draft name shown to the client'),
       backgroundType: z.enum(['blank', 'pdf', 'image']).optional().describe('Usually blank; pdf/image is for a fixed uploaded background'),
@@ -333,7 +333,8 @@ function createMcpServer(companyId: string, role: McpRole) {
     if (input.design !== 'modern' && company?.logo_url) {
       headerElements.unshift({ id: crypto.randomUUID(), kind: 'image', src: company.logo_url, x: 55, y: 25, width: 80, height: 80, page: 0 } as any);
     }
-    const templateElements: any[] = input.template === 'estimate' ? [
+    const requestedElements = input.elements || [];
+    const templateElements: any[] = requestedElements.length === 0 && input.template === 'estimate' ? [
       { id: crypto.randomUUID(), kind: 'text', text: `License No: ${company?.license_no || '__________'}${company?.iso_number ? `  |  ISO: ${company.iso_number}` : ''}`, x: 75, y: 240, width: 495, fontSize: 10, color: '#243c64', bold: true, page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: `Dated: ${today}`, x: 430, y: 240, width: 140, fontSize: 10, color: '#243c64', bold: true, align: 'right', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: 'Estimate', x: 75, y: 285, width: 220, fontSize: 18, color: '#243c64', bold: true, page: 0 },
@@ -346,14 +347,13 @@ function createMcpServer(companyId: string, role: McpRole) {
       { id: crypto.randomUUID(), kind: 'text', text: `Account Holder: ${company?.name || ''}`, x: 330, y: 590, width: 240, fontSize: 10, color: '#475569', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: `Account No: ${company?.bank_account_no || '________'}`, x: 75, y: 615, width: 240, fontSize: 10, color: '#475569', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: `IFSC Code: ${company?.bank_ifsc || '________'}`, x: 330, y: 615, width: 240, fontSize: 10, color: '#475569', page: 0 },
-    ] : input.template === 'certificate' ? [
+    ] : requestedElements.length === 0 && input.template === 'certificate' ? [
       { id: crypto.randomUUID(), kind: 'text', text: 'Certificate', x: 95, y: 240, width: 405, fontSize: 28, color: '#111827', bold: true, align: 'center', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: 'This is to certify that', x: 95, y: 285, width: 405, fontSize: 12, color: '#475569', align: 'center', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: '________________________________', x: 95, y: 325, width: 405, fontSize: 16, color: '#111827', bold: true, align: 'center', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: 'has completed the treatment/service described herein.', x: 95, y: 375, width: 405, fontSize: 12, color: '#475569', align: 'center', page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: `Date: ${today}`, x: 95, y: 610, width: 160, fontSize: 11, color: '#475569', page: 0 },
     ] : [];
-    const requestedElements = input.elements || [];
     let nextBodyY = 240;
     const suppliedElements = requestedElements.map((element) => {
       const requestedY = Number(element.y);
