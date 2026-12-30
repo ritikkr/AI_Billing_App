@@ -272,7 +272,7 @@ function createMcpServer(companyId: string, role: McpRole) {
 
   server.registerTool('open_letterhead_editor', {
     description:
-      'Create a short-lived public letterhead draft. The letterhead has exactly two designs: design="classic" (standard centered company header) or design="modern" (reference-style right-aligned company header). IMPORTANT LAYOUT CONTRACT: A4 canvas is 595pt wide by 842pt tall. Both designs use a fixed company header occupying y=0 through y=220. The header already uses the top 220pt, including company name/logo, contact, license/ISO/date, and the Modern address/services lines. Never place body content in y<220. Start custom/body elements at y=240 or later. The server auto-places supplied elements in reading order below the header and below earlier supplied elements. Recommended body x=40-75, width=220-520, fontSize=10-12. For estimate/certificate content presets choose template="estimate" or "certificate" and omit elements to receive the built-in preset. When elements is supplied, those supplied elements are authoritative and built-in estimate/certificate preset elements are not added, preventing overlap. For arbitrary content choose template="fresh" and supply text elements in reading order. The MCP agent may choose classic or modern and supply x/y/width/fontSize/alignment/bold/color for body text boxes. The server enforces y>=220 and computes safe reading-order placement.',
+      'Create a short-lived public letterhead draft. The letterhead has exactly two designs: design="classic" (standard centered company header) or design="modern" (reference-style right-aligned company header). IMPORTANT LAYOUT CONTRACT: A4 canvas is 595pt wide by 842pt tall. Both designs use a fixed company header occupying y=0 through y=220. The header already uses the top 220pt, including company name/logo, contact, license/ISO/date, and the Modern address/services lines. Never place body content in y<220. Start custom/body elements at y=240 or later. The server auto-places supplied elements in reading order below the header and below earlier supplied elements. Recommended body x=40-75, width=220-520, fontSize=10-12. Equal-margin rule: the server limits each supplied text box width to pageWidth - 2*x, so left and right margins remain equal. With A4 width 595 and x=75, maximum width is 445pt, right edge is 520pt, and both left/right margins are 75pt; width=520 is automatically clamped to 445. With x=40, maximum width is 515pt and right edge is 555pt, with 40pt margins on both sides. For estimate/certificate content presets choose template="estimate" or "certificate" and omit elements to receive the built-in preset. When elements is supplied, those supplied elements are authoritative and built-in estimate/certificate preset elements are not added, preventing overlap. For arbitrary content choose template="fresh" and supply text elements in reading order. The MCP agent may choose classic or modern and supply x/y/width/fontSize/alignment/bold/color for body text boxes. The server enforces y>=220, equal left/right margins, and safe reading-order placement.',
     inputSchema: {
       name: z.string().min(1).optional().describe('Draft name shown to the client'),
       backgroundType: z.enum(['blank', 'pdf', 'image']).optional().describe('Usually blank; pdf/image is for a fixed uploaded background'),
@@ -288,9 +288,9 @@ function createMcpServer(companyId: string, role: McpRole) {
         kind: z.enum(['text', 'image']).optional(),
         text: z.string().optional().describe('Text content in document reading order'),
         src: z.string().optional(),
-        x: z.number().describe('Horizontal position in A4 pt. Omit intent is not supported; use 40 for standard body, 75 for preset body'),
+        x: z.number().describe('Horizontal body start in A4 pt. Recommended 40-75. Server preserves equal left/right margins by limiting width to pageWidth - 2*x'),
         y: z.number().describe('Requested vertical position in A4 pt. Server enforces y >= 220 and will auto-place reading-order elements below the header'),
-        width: z.number().positive().describe('Text box width in pt; 520 is standard full body width'),
+        width: z.number().positive().describe('Requested text box width in pt. Server clamps it to pageWidth - 2*x for equal margins; with A4 width 595 and x=75, max width is 445'),
         height: z.number().positive().optional(),
         fontSize: z.number().positive().max(72).optional().describe('10-12pt recommended for body text'),
         color: z.string().optional(),
@@ -334,6 +334,7 @@ function createMcpServer(companyId: string, role: McpRole) {
       headerElements.unshift({ id: crypto.randomUUID(), kind: 'image', src: company.logo_url, x: 55, y: 25, width: 80, height: 80, page: 0 } as any);
     }
     const requestedElements = input.elements || [];
+    const pageWidth = input.pageWidth || 595;
     const templateElements: any[] = requestedElements.length === 0 && input.template === 'estimate' ? [
       { id: crypto.randomUUID(), kind: 'text', text: `License No: ${company?.license_no || '__________'}${company?.iso_number ? `  |  ISO: ${company.iso_number}` : ''}`, x: 75, y: 240, width: 495, fontSize: 10, color: '#243c64', bold: true, page: 0 },
       { id: crypto.randomUUID(), kind: 'text', text: `Dated: ${today}`, x: 430, y: 240, width: 140, fontSize: 10, color: '#243c64', bold: true, align: 'right', page: 0 },
@@ -362,11 +363,16 @@ function createMcpServer(companyId: string, role: McpRole) {
       const lineCount = (element.text || '').split('\n').reduce((count, line) => count + Math.max(1, Math.ceil(line.length / charsPerLine)), 0);
       const estimatedHeight = Math.max(element.height || 0, lineCount * fontSize * 1.35);
       const safeY = requestedY >= 220 ? Math.max(requestedY, nextBodyY) : nextBodyY;
+      const safeX = Math.max(0, Math.min(element.x, pageWidth / 2 - 10));
+      const maxEqualMarginWidth = Math.max(20, pageWidth - 2 * safeX);
+      const safeWidth = Math.max(20, Math.min(element.width, maxEqualMarginWidth));
       nextBodyY = safeY + estimatedHeight + 10;
       return {
         ...element,
         id: element.id || crypto.randomUUID(),
+        x: safeX,
         y: safeY,
+        width: safeWidth,
         align: element.align || 'left',
         bold: element.bold || false,
         page: element.page || 0,
@@ -383,7 +389,7 @@ function createMcpServer(companyId: string, role: McpRole) {
     ).run(
       crypto.randomUUID(), token, companyId, input.name || 'Letterhead',
       input.backgroundType || 'blank', input.backgroundData || null, input.backgroundName || null,
-      input.pageWidth || 595, input.pageHeight || 842, input.backgroundPage || 0,
+      pageWidth, input.pageHeight || 842, input.backgroundPage || 0,
       JSON.stringify(elements), expiresAt
     );
     const frontendUrl = (process.env.FRONTEND_URL || 'https://billgst-app.pages.dev').replace(/\/$/, '');
