@@ -19,16 +19,15 @@ const PAGE_WIDTH = 595;
 const PAGE_HEIGHT = 842;
 const CANVAS_WIDTH = 650;
 const SCALE = CANVAS_WIDTH / PAGE_WIDTH;
-type LetterheadDesign = 'fresh' | 'classic' | 'modern' | 'minimal' | 'reference';
+type LetterheadDesign = 'classic' | 'modern';
 
 function designStyle(element: LetterheadElement, design: LetterheadDesign): { fontSize: number; color: string } {
   if (design === 'modern') {
     return {
       fontSize: (element.fontSize || 14) * 0.95,
-      color: element.color === '#dc2626' ? '#1e3a8a' : (element.color || '#111827'),
+      color: element.color === '#dc2626' ? '#243c64' : (element.color || '#111827'),
     };
   }
-  if (design === 'minimal') return { fontSize: (element.fontSize || 14) * 0.9, color: element.color || '#111827' };
   return { fontSize: element.fontSize || 14, color: element.color || '#111827' };
 }
 
@@ -43,7 +42,7 @@ function newElement(): LetterheadElement {
     text: 'New text',
     x: 40,
     y: 220,
-    width: 220,
+    width: 60,
     fontSize: 14,
     color: '#111827',
     bold: false,
@@ -71,6 +70,45 @@ function dataUriBytes(dataUri: string) {
   return Uint8Array.from(atob(dataUri.split(',')[1]), (c) => c.charCodeAt(0));
 }
 
+function wrapText(text: string, font: Awaited<ReturnType<PDFDocument['embedFont']>>, fontSize: number, width: number) {
+  const lines: string[] = [];
+  for (const sourceLine of text.replace(/\r/g, '').split('\n')) {
+    if (!sourceLine) {
+      lines.push('');
+      continue;
+    }
+    let current = '';
+    for (const piece of sourceLine.split(/(\s+)/)) {
+      if (font.widthOfTextAtSize(piece, fontSize) > width) {
+        if (current) {
+          lines.push(current.trimEnd());
+          current = '';
+        }
+        let chunk = '';
+        for (const char of piece) {
+          if (chunk && font.widthOfTextAtSize(chunk + char, fontSize) > width) {
+            lines.push(chunk);
+            chunk = char;
+          } else {
+            chunk += char;
+          }
+        }
+        current = chunk;
+        continue;
+      }
+      const candidate = current + piece;
+      if (current && font.widthOfTextAtSize(candidate, fontSize) > width) {
+        lines.push(current.trimEnd());
+        current = piece.trimStart();
+      } else {
+        current = candidate;
+      }
+    }
+    if (current) lines.push(current.trimEnd());
+  }
+  return lines;
+}
+
 export function LetterheadsTab() {
   const { companyId } = useCompany();
   const { notify } = useToast();
@@ -80,9 +118,11 @@ export function LetterheadsTab() {
   const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [previewDesign, setPreviewDesign] = useState<LetterheadDesign>('fresh');
+  const [previewDesign, setPreviewDesign] = useState<LetterheadDesign>('classic');
   const dragRef = useRef<{ id: string; offsetX: number; offsetY: number } | null>(null);
+  const resizeRef = useRef<{ id: string; startX: number; startY: number; width: number; height: number } | null>(null);
   const autoPrefillRef = useRef(false);
+  const companyCacheRef = useRef<Awaited<ReturnType<typeof getCompany>> | null>(null);
 
   async function refresh() {
     if (!companyId) return;
@@ -114,7 +154,8 @@ export function LetterheadsTab() {
   async function prefillCompanyHeader() {
     if (!companyId) return;
     try {
-      const company = await getCompany(companyId);
+      const company = companyCacheRef.current || await getCompany(companyId);
+      companyCacheRef.current = company;
       const address = [company.addressLine1, company.addressLine2, [company.city, company.state, company.pincode].filter(Boolean).join(', ')].filter(Boolean).join(', ');
       const phone = [company.phone, company.email].filter(Boolean).join('  |  ');
       const today = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date());
@@ -212,7 +253,8 @@ export function LetterheadsTab() {
   async function applyReferenceStyle() {
     if (!companyId) return;
     try {
-      const company = await getCompany(companyId);
+      const company = companyCacheRef.current || await getCompany(companyId);
+      companyCacheRef.current = company;
       const address = [company.addressLine1, company.addressLine2, [company.city, company.state, company.pincode].filter(Boolean).join(', ')].filter(Boolean).join(', ');
       const today = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date());
       const elements: LetterheadElement[] = [
@@ -220,7 +262,8 @@ export function LetterheadsTab() {
         { id: `${HEADER_ELEMENT_PREFIX}subname`, kind: 'text', text: 'PEST CONTROL', x: 410, y: 53, width: 160, fontSize: 14, color: '#243c64', bold: true, align: 'right' },
         { id: `${HEADER_ELEMENT_PREFIX}contact`, kind: 'text', text: [company.phone, company.phone ? '' : company.email].filter(Boolean).join(' / '), x: 410, y: 72, width: 160, fontSize: 9, color: '#475569', align: 'right' },
         { id: `${HEADER_ELEMENT_PREFIX}tagline`, kind: 'text', text: 'Deals in: All Type of Pest Control like-', x: 330, y: 92, width: 240, fontSize: 9, color: '#475569', align: 'right' },
-        { id: `${HEADER_ELEMENT_PREFIX}address`, kind: 'text', text: [address || 'Company address', 'Cockroach, Termite, Mosquitoes, Lizard, Housefly etc.'].join('\n'), x: 330, y: 108, width: 240, fontSize: 9, color: '#475569', align: 'right' },
+        { id: `${HEADER_ELEMENT_PREFIX}services`, kind: 'text', text: 'Cockroach, Termite, Mosquitoes, Lizard, Housefly etc.', x: 330, y: 108, width: 240, fontSize: 9, color: '#475569', align: 'right' },
+        { id: `${HEADER_ELEMENT_PREFIX}address`, kind: 'text', text: address || 'Company address', x: 330, y: 126, width: 240, fontSize: 9, color: '#475569', align: 'right' },
         { id: `${HEADER_ELEMENT_PREFIX}license`, kind: 'text', text: `License No: ${company.licenseNo || '__________'}`, x: 75, y: 145, width: 220, fontSize: 10, color: '#243c64', bold: true },
         { id: `${HEADER_ELEMENT_PREFIX}iso`, kind: 'text', text: `ISO 9001:2015 ${company.isoNumber || ''}`.trim(), x: 75, y: 170, width: 220, fontSize: 10, color: '#243c64', bold: true },
         { id: `${HEADER_ELEMENT_PREFIX}date`, kind: 'text', text: `Dated: ${today}`, x: 430, y: 145, width: 140, fontSize: 10, color: '#243c64', bold: true, align: 'right' },
@@ -234,7 +277,10 @@ export function LetterheadsTab() {
   }
 
   function addText() {
-    setTemplate((v) => ({ ...v, elements: [...v.elements, newElement()] }));
+    const element = newElement();
+    setTemplate((v) => ({ ...v, elements: [...v.elements, element] }));
+    setSelectedElementId(element.id);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-letterhead-id="${element.id}"]`)?.focus());
   }
 
   function updateElement(id: string, patch: Partial<LetterheadElement>) {
@@ -242,7 +288,11 @@ export function LetterheadsTab() {
   }
 
   function startDrag(e: ReactPointerEvent, element: LetterheadElement) {
-    const rect = e.currentTarget.parentElement!.getBoundingClientRect();
+    const parent = e.currentTarget.parentElement!;
+    const canvas = parent.classList.contains('relative')
+      ? parent
+      : parent.parentElement?.classList.contains('relative') ? parent.parentElement : parent;
+    const rect = canvas.getBoundingClientRect();
     dragRef.current = {
       id: element.id,
       offsetX: e.clientX - rect.left - element.x * SCALE,
@@ -261,7 +311,31 @@ export function LetterheadsTab() {
     });
   }
 
-  function endDrag() { dragRef.current = null; }
+  function startResize(e: ReactPointerEvent, element: LetterheadElement) {
+    const box = e.currentTarget.parentElement!;
+    resizeRef.current = {
+      id: element.id,
+      startX: e.clientX,
+      startY: e.clientY,
+      width: element.width,
+      height: element.height || box.scrollHeight / SCALE,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+
+  function moveResize(e: ReactPointerEvent) {
+    if (!resizeRef.current) return;
+    const resize = resizeRef.current;
+    updateElement(resize.id, {
+      width: Math.max(20, resize.width + (e.clientX - resize.startX) / SCALE),
+      height: Math.max(20, resize.height + (e.clientY - resize.startY) / SCALE),
+    });
+  }
+
+  function endDrag() {
+    dragRef.current = null;
+    resizeRef.current = null;
+  }
 
   async function download(preview = false) {
     if (!template.backgroundData && template.backgroundType !== 'blank') {
@@ -314,12 +388,13 @@ export function LetterheadsTab() {
         const styled = designStyle(element, previewDesign);
         const fontSize = styled.fontSize * sy;
         const color = styled.color;
-        (element.text || '').split('\n').forEach((line, lineIndex) => {
+        const lines = wrapText(element.text || '', font, fontSize, element.width * sx);
+        lines.forEach((line, lineIndex) => {
           const textWidth = font.widthOfTextAtSize(line, fontSize);
           const x = element.x * sx + (align === 'center' ? (element.width * sx - textWidth) / 2 : align === 'right' ? element.width * sx - textWidth : 0);
           page.drawText(line, {
             x,
-            y: pageHeight - (element.y + (element.fontSize || 14) + lineIndex * (element.fontSize || 14) * 1.2) * sy,
+            y: pageHeight - (element.y + (styled.fontSize || element.fontSize || 14) + lineIndex * (styled.fontSize || element.fontSize || 14) * 1.2) * sy,
             size: fontSize,
             font: element.bold ? boldFont : font,
             color: rgb(
@@ -352,10 +427,10 @@ export function LetterheadsTab() {
 
   const selected = template.elements.find((e) => e.id === selectedElementId) || template.elements.find((e) => e.id === (dragRef.current?.id));
 
-  async function chooseDesign(design: LetterheadDesign) {
+  function chooseDesign(design: LetterheadDesign) {
     setPreviewDesign(design);
-    if (design === 'reference') await applyReferenceStyle();
-    else await prefillCompanyHeader();
+    if (design === 'modern') void applyReferenceStyle();
+    else void prefillCompanyHeader();
   }
 
   return (
@@ -384,7 +459,7 @@ export function LetterheadsTab() {
         <CardBody>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-slate-600">Design</span>
-            {(['fresh', 'classic', 'modern', 'minimal', 'reference'] as LetterheadDesign[]).map((design) => (
+            {(['classic', 'modern'] as LetterheadDesign[]).map((design) => (
               <Button key={design} size="sm" variant={previewDesign === design ? 'primary' : 'outline'} onClick={() => void chooseDesign(design)}>
                 {design[0].toUpperCase() + design.slice(1)}
               </Button>
@@ -406,6 +481,7 @@ export function LetterheadsTab() {
               className="relative mx-auto overflow-hidden bg-white shadow-lg"
               style={{ width: CANVAS_WIDTH, height: PAGE_HEIGHT * SCALE }}
               onPointerMove={moveDrag}
+              onPointerMoveCapture={(e) => moveResize(e)}
               onPointerUp={endDrag}
               onPointerCancel={endDrag}
             >
@@ -421,22 +497,56 @@ export function LetterheadsTab() {
                   return (
                 <div
                   key={element.id}
-                  onPointerDown={(e) => { setSelectedElementId(element.id); startDrag(e, element); }}
-                  className={`absolute cursor-move whitespace-pre-wrap border px-1 ${selectedElementId === element.id ? 'border-indigo-500' : 'border-transparent hover:border-slate-300'}`}
+                  data-letterhead-id={element.id}
+                  onPointerDown={(e) => {
+                    if (selectedElementId === element.id) return;
+                    setSelectedElementId(element.id);
+                    startDrag(e, element);
+                  }}
+                  contentEditable={selectedElementId === element.id && element.kind !== 'image'}
+                  suppressContentEditableWarning
+                  onBlur={(e) => {
+                    if (element.kind !== 'image') updateElement(element.id, { text: e.currentTarget.innerText });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') e.currentTarget.blur();
+                  }}
+                  className={`absolute cursor-move whitespace-pre-wrap border px-1 outline-none ${selectedElementId === element.id ? 'border-indigo-500' : 'border-transparent hover:border-slate-300'}`}
                   style={{
                     left: element.x * SCALE,
                     top: element.y * SCALE,
                     width: element.width * SCALE,
-                    height: element.kind === 'image' ? (element.height || 80) * SCALE : undefined,
                     fontSize: styled.fontSize * SCALE,
                     color: styled.color,
                     fontWeight: element.bold ? 700 : 400,
                     textAlign: element.align,
+                    lineHeight: 1.2,
+                    fontFamily: 'Helvetica, Arial, sans-serif',
+                    height: element.kind === 'image' ? (element.height || 80) * SCALE : element.height ? element.height * SCALE : undefined,
+                    overflow: element.height ? 'hidden' : undefined,
                   }}
                 >
                   {element.kind === 'image' && element.src
                     ? <img src={element.src} alt="" className="h-full w-full object-contain" />
                     : element.text}
+                  {selectedElementId === element.id && element.kind !== 'image' && (
+                    <span
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        setSelectedElementId(element.id);
+                        startDrag(e, element);
+                      }}
+                      className="absolute -left-2 -top-2 h-4 w-4 cursor-move rounded-full border border-indigo-600 bg-white"
+                      title="Drag text box"
+                    />
+                  )}
+                  {selectedElementId === element.id && element.kind !== 'image' && (
+                    <span
+                      onPointerDown={(e) => { e.stopPropagation(); startResize(e, element); }}
+                      className="absolute -bottom-2 -right-2 h-4 w-4 cursor-se-resize rounded-full border border-indigo-600 bg-white"
+                      title="Resize text box"
+                    />
+                  )}
                 </div>
                   );
                 })()
@@ -469,6 +579,7 @@ export function LetterheadsTab() {
                 <Input type="number" value={Math.round(selected.y)} onChange={(e) => updateElement(selected.id, { y: Number(e.target.value) })} />
               </div>
               <Input type="number" value={selected.width} onChange={(e) => updateElement(selected.id, { width: Number(e.target.value) })} />
+              <Input type="number" value={selected.height || ''} placeholder="Auto height" onChange={(e) => updateElement(selected.id, { height: e.target.value ? Number(e.target.value) : undefined })} />
               <Input type="number" value={selected.page || 0} onChange={(e) => updateElement(selected.id, { page: Number(e.target.value) })} />
               <Button size="sm" variant="danger" onClick={() => setTemplate((v) => ({ ...v, elements: v.elements.filter((e) => e.id !== selected.id) }))}>Delete text box</Button>
             </>
